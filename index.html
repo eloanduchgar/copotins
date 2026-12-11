@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#172554">
+  <title>Copotins — On se voit quand ?</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="icon" type="image/png" sizes="256x256" href="favicon.png">
+  <link rel="manifest" href="manifest.webmanifest">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <link rel="apple-touch-icon" href="favicon.png">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="#"><img class="brand-logo" src="logo-copotins.png" alt="Copotins"></a>
+    <div class="top-actions"><button id="installButton" class="install-button" hidden><span>↓</span> Télécharger l’app</button><span class="live"><i></i> Planning partagé</span><span id="currentUserName" class="current-user"></span><button id="logoutButton" class="logout-button">Déconnexion</button></div>
+  </header>
+
+  <main class="page">
+    <section class="intro">
+      <p class="eyebrow">LE PLANNING DU GROUPE</p>
+      <h1>On se voit<br><span>quand ?</span></h1>
+      <p class="subtitle">Chacun indique ses disponibilités. Copotins trouve les dates où tout le monde est libre.</p>
+    </section>
+<section class="summary-grid">
+      <article class="stat panel">
+        <span class="stat-label">MEMBRES DU GROUPE</span>
+        <strong id="memberCount">—</strong>
+        <span class="stat-foot">inscrits au planning</span>
+      </article>
+      <article class="stat panel">
+        <span class="stat-label">DATES EN COMMUN</span>
+        <strong id="commonCount">—</strong>
+        <span class="stat-foot">où tout le monde est libre</span>
+      </article>
+    </section>
+
+    <section class="panel calendar-panel">
+      <div class="section-heading">
+        <div>
+          <p class="eyebrow">TES DISPONIBILITÉS</p>
+          <h2>Calendrier</h2>
+        </div>
+        <div class="month-controls">
+          <button id="prevMonth" class="icon-button" aria-label="Mois précédent">‹</button>
+          <strong id="monthLabel">—</strong>
+          <button id="nextMonth" class="icon-button" aria-label="Mois suivant">›</button>
+        </div>
+      </div>
+      <div class="legend">
+        <span><i class="key available"></i> Disponible</span>
+        <span><i class="key unavailable"></i> Indisponible</span>
+        <span><i class="key holiday"></i> Vacances zone C</span>
+      </div>
+      <p class="instruction">Appuie sur une journée pour changer ton statut : disponible → indisponible → non renseigné.</p>
+      <div class="weekdays">
+        <span>L</span><span>M</span><span>M</span><span>J</span><span>V</span><span>S</span><span>D</span>
+      </div>
+      <div id="calendar" class="calendar" aria-label="Calendrier mensuel"></div>
+      <p id="saveStatus" class="hint" role="status">Connecte-toi avec ton prénom pour commencer.</p>
+    </section>
+
+    <section class="panel common-panel">
+      <div class="section-heading">
+        <div>
+          <p class="eyebrow">LE MEILLEUR MOMENT</p>
+          <h2>Dates où tout le monde est dispo</h2>
+        </div>
+        <span class="spark">✳</span>
+      </div>
+      <p class="muted">Une date apparaît ici uniquement si chaque membre inscrit a indiqué être disponible.</p>
+      <div id="commonDates" class="common-list"><p class="empty">Les dates communes apparaîtront ici.</p></div>
+    </section>
+
+
+    <section class="panel events-panel" id="eventsSection">
+      <div class="section-heading">
+        <div><p class="eyebrow">ON ORGANISE QUOI ?</p><h2>Événements</h2></div>
+        <button id="showEventForm" class="button primary">＋ Créer un événement</button>
+      </div>
+      <form id="eventForm" class="event-form hidden">
+        <div class="form-grid">
+          <label class="field">Nom de l’événement<input id="eventTitle" maxlength="70" required placeholder="Ex. Soirée, sortie plage…"></label>
+          <label class="field">Date<input id="eventDate" type="date" required></label>
+          <label class="field">Heure<input id="eventTime" type="time"></label>
+          <label class="field">Lieu<input id="eventPlace" maxlength="100" placeholder="Ex. Narbonne-Plage"></label>
+        </div>
+        <label class="field">Description<textarea id="eventDescription" maxlength="500" rows="2" placeholder="Quelques détails pour les copotins…"></textarea></label>
+        <div class="form-actions"><button type="button" id="cancelEvent" class="button secondary">Annuler</button><button type="submit" class="button primary">Publier l’événement</button></div>
+        <p id="eventFormMessage" class="hint" role="status"></p>
+      </form>
+      <div id="eventsList" class="events-list"><p class="empty">Les événements créés apparaîtront ici.</p></div>
+    </section>
+
+    <section class="panel members-panel">
+      <div class="section-heading">
+        <div><p class="eyebrow">LE GROUPE</p><h2>Les copotins</h2></div>
+      </div>
+      <div id="members" class="members-list"><p class="empty">Aucun membre pour le moment.</p></div>
+    </section>
+
+    <footer>
+      <p>Copotins · Planning privé du groupe</p>
+      <p class="copyright">© 2026 EDG · Tous droits réservés.</p>
+      <p>Vacances scolaires de la zone C · 2026–2027</p>
+    </footer>
+  </main>
+  <script type="module" src="app.js"></script>
+</body>
+</html>
