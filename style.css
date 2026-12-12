@@ -204,3 +204,24 @@ body{padding-bottom:calc(100px + env(safe-area-inset-bottom))}
 @media(min-width:900px){
   .main-tabs{bottom:18px!important}
 }
+
+/* V9 — le voile bloque l'arrière-plan, mais laisse le formulaire interactif.
+   Ne pas mettre pointer-events:none sur .page : le formulaire en est un descendant. */
+body.username-required .page,
+body.username-required .topbar{
+  pointer-events:auto!important;
+}
+body.username-required #usernameSetup.username-gate{
+  pointer-events:auto!important;
+  z-index:2000!important;
+}
+body.username-required:before{
+  pointer-events:auto!important;
+  z-index:1900!important;
+}
+body.username-required #usernameSetup.username-gate input,
+body.username-required #usernameSetup.username-gate button{
+  pointer-events:auto!important;
+  position:relative;
+  z-index:2001;
+}
