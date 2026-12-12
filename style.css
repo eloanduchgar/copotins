@@ -158,3 +158,49 @@ body.username-required:before{content:"";position:fixed;inset:0;background:#1719
 .username-gate:before{content:"Choisis ton pseudo pour accéder à Copotins";display:block;width:100%;font-size:18px;font-weight:800;color:var(--navy);margin-bottom:10px}
 body.username-required .page,body.username-required .topbar{pointer-events:none}
 @media(max-width:480px){.main-tabs{gap:3px;padding:5px}.main-tab{font-size:11px;padding:10px 2px}}
+
+/* V7 — navigation en pages et fenêtre de pseudo globale */
+.main-tab{display:flex;align-items:center;justify-content:center;text-decoration:none}
+body.username-required:before{content:"";position:fixed;inset:0;background:#171916a8;z-index:800}
+#usernameSetup.username-gate{
+  display:flex!important;flex-direction:column;gap:12px;
+  position:fixed!important;z-index:810!important;left:50%!important;top:50%!important;
+  transform:translate(-50%,-50%)!important;width:min(440px,calc(100vw - 32px));
+  max-height:calc(100vh - 32px);overflow:auto;background:#fff;
+  box-shadow:0 20px 70px #0004;padding:24px;border:1px solid var(--line);border-radius:18px
+}
+#usernameSetup.username-gate .field{display:flex;flex-direction:column;gap:8px}
+#usernameSetup.username-gate input{width:100%;box-sizing:border-box}
+
+/* V8 — barre de navigation principale fixée en bas de l'écran */
+.main-tabs{
+  position:fixed!important;
+  left:50%!important;
+  bottom:max(12px,env(safe-area-inset-bottom))!important;
+  top:auto!important;
+  transform:translateX(-50%)!important;
+  z-index:700!important;
+  width:min(760px,calc(100vw - 28px))!important;
+  display:grid!important;
+  grid-template-columns:repeat(4,minmax(0,1fr))!important;
+  gap:6px!important;
+  padding:7px!important;
+  margin:0!important;
+  border:1px solid var(--line)!important;
+  border-radius:18px!important;
+  background:rgba(255,255,255,.96)!important;
+  box-shadow:0 8px 28px rgba(0,0,0,.14)!important;
+  backdrop-filter:blur(14px)
+}
+.main-tabs .main-tab{
+  min-width:0;
+  min-height:46px;
+  padding:8px 5px;
+  border-radius:12px;
+  font-size:clamp(11px,2.6vw,14px);
+  white-space:nowrap
+}
+body{padding-bottom:calc(100px + env(safe-area-inset-bottom))}
+@media(min-width:900px){
+  .main-tabs{bottom:18px!important}
+}

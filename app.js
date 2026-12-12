@@ -601,12 +601,19 @@ $("nextMonth").addEventListener("click",()=>{const d=new Date(currentMonth.getFu
 $("logoutButton").addEventListener("click",async()=>{try{if(oneSignalInstance)await oneSignalInstance.logout();await signOut(auth);window.location.replace("login.html");}catch(e){setMessage("Déconnexion impossible.",true);console.error(e);}});
 
 
-// Navigation entre les quatre espaces principaux.
-document.querySelectorAll("[data-tab-target]").forEach(button=>button.addEventListener("click",()=>{
-  const target=button.dataset.tabTarget;
-  document.querySelectorAll(".main-tab").forEach(x=>x.classList.toggle("active",x===button));
-  document.querySelectorAll(".tab-content").forEach(panel=>panel.classList.toggle("active",panel.dataset.tab===target));
-}));
+// Navigation en pages distinctes : chaque espace possède sa propre URL.
+const allowedPages = new Set(["chat","calendar","events","friends"]);
+const requestedPage = new URLSearchParams(window.location.search).get("page") || "chat";
+const activePage = allowedPages.has(requestedPage) ? requestedPage : "chat";
+document.querySelectorAll(".main-tab").forEach(link=>{
+  const selected = link.dataset.tabTarget === activePage;
+  link.classList.toggle("active", selected);
+  if(selected) link.setAttribute("aria-current","page");
+  else link.removeAttribute("aria-current");
+});
+document.querySelectorAll(".tab-content").forEach(panel=>{
+  panel.classList.toggle("active", panel.dataset.tab === activePage);
+});
 
 onAuthStateChanged(auth, user=>{
   if(!user){window.location.replace("login.html");return;}

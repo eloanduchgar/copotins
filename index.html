@@ -42,21 +42,24 @@
     </section>
 
 
+    <div id="usernameSetup" class="username-setup hidden" role="dialog" aria-modal="true" aria-labelledby="usernameGateTitle">
+      <h2 id="usernameGateTitle">Choisis ton pseudo</h2>
+      <p class="muted">Il sera visible par tes amis à la place de ton nom.</p>
+      <label class="field">Ton @pseudo<input id="usernameInput" maxlength="20" autocomplete="off" placeholder="ex. eloan.duchgar"></label>
+      <button id="saveUsernameButton" class="button primary" type="button">Enregistrer mon pseudo</button>
+      <p id="usernameStatus" class="hint" role="status">3 à 20 caractères : lettres, chiffres, points et tirets bas.</p>
+    </div>
+
     <nav class="main-tabs" aria-label="Navigation principale">
-      <button type="button" class="main-tab active" data-tab-target="chat">Chat</button>
-      <button type="button" class="main-tab" data-tab-target="calendar">Calendrier</button>
-      <button type="button" class="main-tab" data-tab-target="events">Événements</button>
-      <button type="button" class="main-tab" data-tab-target="friends">Amis</button>
+      <a class="main-tab active" data-tab-target="chat" href="?page=chat">Chat</a>
+      <a class="main-tab" data-tab-target="calendar" href="?page=calendar">Calendrier</a>
+      <a class="main-tab" data-tab-target="events" href="?page=events">Événements</a>
+      <a class="main-tab" data-tab-target="friends" href="?page=friends">Amis</a>
     </nav>
 
     <section class="panel social-panel tab-content" data-tab="friends" id="socialSection">
       <div class="section-heading"><div><p class="eyebrow">TON PROFIL</p><h2>Identité Copotins</h2></div></div>
       <p class="muted">Ton pseudo unique permet à tes amis de te retrouver.</p>
-      <div id="usernameSetup" class="username-setup hidden">
-        <label class="field">Choisis ton @pseudo<input id="usernameInput" maxlength="20" autocomplete="off" placeholder="ex. eloan.duchgar"></label>
-        <button id="saveUsernameButton" class="button primary" type="button">Enregistrer mon pseudo</button>
-        <p id="usernameStatus" class="hint" role="status">3 à 20 caractères : lettres, chiffres, points et tirets bas.</p>
-      </div>
       <p class="username-current">Ton pseudo : <strong id="socialCurrentUsername">À définir</strong></p>
       <div class="social-friends">
         <h3>Ajouter un ami</h3>
