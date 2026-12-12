@@ -26,6 +26,7 @@ const dateFmt = new Intl.DateTimeFormat("fr-FR",{weekday:"long",day:"numeric",mo
 let currentMonth = new Date(2026, 11, 1);
 let uid = null, myName = "", myAvailability = {}, people = [], events = [], eventUnsubscribers = new Map(), deferredInstallPrompt = null, notificationUnsubscribe = null, notifications = [];
 const ONESIGNAL_APP_ID = "028e5ea8-c344-429a-bfb7-868425554f39";
+const ONESIGNAL_SAFARI_WEB_ID = "web.onesignal.auto.6974e7ad-baef-42fd-b71d-7f7df083312f";
 const PUSH_WORKER_URL = "https://copotins.eloan-duch.workers.dev/";
 let oneSignalInstance = null, oneSignalReady = null, pushEnabled = false;
 let saving = false;
@@ -374,7 +375,8 @@ function initializeOneSignal() {
       try {
         await OneSignal.init({
           appId: ONESIGNAL_APP_ID,
-          serviceWorkerPath: "/copotins/sw.js",
+          safari_web_id: ONESIGNAL_SAFARI_WEB_ID,
+          serviceWorkerPath: "/copotins/OneSignalSDKWorker.js",
           serviceWorkerParam: { scope: "/copotins/" }
         });
         oneSignalInstance = OneSignal;
@@ -518,7 +520,8 @@ function setupInstallButton() {
     }
   });
   window.addEventListener("appinstalled",()=>{button.hidden=true;});
-  if("serviceWorker" in navigator) window.addEventListener("load",()=>navigator.serviceWorker.register("./sw.js").catch(console.error));
+  // OneSignal enregistre OneSignalSDKWorker.js avec le scope /copotins/.
+  // Ne pas enregistrer un second worker sur le même scope. 
 }
 $("showEventForm").addEventListener("click",()=>{$("eventForm").classList.toggle("hidden");});
 $("cancelEvent").addEventListener("click",()=>{$("eventForm").reset();$("eventForm").classList.add("hidden");});

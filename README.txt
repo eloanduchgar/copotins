@@ -70,3 +70,15 @@ DONNÉES EXISTANTES
 - La version remplace l'ancien système Firebase Cloud Messaging client/Cloud Functions par OneSignal + Cloudflare Worker.
 
 © 2026 EDG · Tous droits réservés.
+
+
+CONFIGURATION ONESIGNAL / GITHUB PAGES
+--------------------------------------
+- Le fichier OneSignalSDKWorker.js est placé à la racine publiée, au même niveau que index.html.
+- Le worker contient le SDK OneSignal et le cache PWA Copotins dans une seule inscription.
+- app.js utilise le service worker /copotins/OneSignalSDKWorker.js avec le scope /copotins/.
+- L'App ID et le Safari Web ID proviennent de la configuration OneSignal du site.
+- La clé REST OneSignal reste uniquement dans le secret Cloudflare ONESIGNAL_REST_API_KEY.
+- Ne pas enregistrer un deuxième service worker avec le même scope /copotins/. OneSignal s'occupe de l'inscription.
+- Après publication, ouvrir Copotins depuis son adresse HTTPS, se connecter, puis activer les notifications dans le panneau.
+- Sur iPhone/iPad, ouvrir l'app installée depuis l'écran d'accueil, puis activer les notifications.
