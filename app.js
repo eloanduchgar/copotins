@@ -34,6 +34,7 @@ let oneSignalInstance = null, oneSignalReady = null, pushEnabled = false;
 let saving = false;
 let availabilityWriteQueue = Promise.resolve();
 let availabilityWritesPending = 0;
+const availabilityVersions = new Map();
 
 function setMessage(message, error=false) {
   $("saveStatus").textContent = message;
@@ -44,32 +45,34 @@ function memberRef(id) { return doc(db,"groups",GROUP_ID,"members",id); }
 async function setAvailability(key, status) {
   if (!uid || !myName) { setMessage("Ton compte ne contient pas de nom de profil. Déconnecte-toi puis reconnecte-toi.",true); return; }
   const previous = {...myAvailability};
-  myAvailability = {...myAvailability};
-  if (status === "available") myAvailability[key] = "available";
-  else delete myAvailability[key];
+  const version = (availabilityVersions.get(key) || 0) + 1;
+  availabilityVersions.set(key, version);
+  const nextAvailability = {...myAvailability};
+  if (status === "available") nextAvailability[key] = "available";
+  else delete nextAvailability[key];
+  myAvailability = nextAvailability;
   availabilityWritesPending++;
+  saving = true;
   renderCalendar();
-  saving = true; setMessage("Enregistrement…");
+  setMessage("Enregistrement…");
 
-  // Sérialise les écritures : plusieurs clics rapides ne peuvent pas se remplacer
-  // par une ancienne copie des disponibilités.
+  // Chaque clic enregistre son propre état immuable, dans l'ordre des clics.
   const write = availabilityWriteQueue.then(() => setDoc(memberRef(uid), {
     name:myName,
-    availability:{...myAvailability},
+    availability:nextAvailability,
     updatedAt:serverTimestamp()
   }, {merge:true}));
   availabilityWriteQueue = write.catch(()=>{});
   try {
     await write;
-    setMessage("Disponibilités enregistrées ✓");
+    if (availabilityVersions.get(key) === version) setMessage("Disponibilités enregistrées ✓");
   } catch(e) {
-    // En cas d'échec, restaure l'état précédent uniquement si aucune écriture
-    // plus récente n'a déjà modifié cette même date.
-    if (myAvailability[key] === status || (!status && !(key in myAvailability))) {
+    // Une ancienne erreur ne doit jamais annuler un clic plus récent sur la même date.
+    if (availabilityVersions.get(key) === version) {
       myAvailability = previous;
       renderCalendar();
+      setMessage("Erreur d'enregistrement. Vérifie les règles Firestore.",true);
     }
-    setMessage("Erreur d'enregistrement. Vérifie les règles Firestore.",true);
     console.error(e);
   } finally {
     availabilityWritesPending = Math.max(0, availabilityWritesPending - 1);
@@ -662,7 +665,8 @@ onAuthStateChanged(auth, user=>{
       });
     }
     const me=people.find(p=>p.id===uid);
-    myAvailability=me?.availability||{};
+    // Ne pas laisser un ancien snapshot remplacer les clics optimistes encore en cours d’écriture.
+    if(availabilityWritesPending===0) myAvailability=me?.availability||{};
     // Crée le membre ou synchronise son nom avec le profil du compte.
     if(!me || me.name!==myName){
       setDoc(memberRef(uid), {name:myName, availability:myAvailability, updatedAt:serverTimestamp()}, {merge:true})

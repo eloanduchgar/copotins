@@ -10,12 +10,12 @@ const ref = (path) => doc(db, "groups", G, ...path);
 const $ = (id) => document.getElementById(id);
 let me = null, myName = "", currentUsername = "", stopFns = [], directoryMembers = [], knownFriends = new Set(), pendingOutgoing = new Set();
 // Pseudos libres : espaces, accents, majuscules, ponctuation et caractères Unicode.
-// 50 caractères maximum ; la clé Firestore est encodée pour accepter les caractères spéciaux.
+// 100 caractères maximum ; la clé Firestore est encodée pour accepter les caractères spéciaux.
 const cleanUsername = value => String(value ?? "").normalize("NFC").trim().replace(/^@/, "");
 const usernameKey = value => encodeURIComponent(cleanUsername(value).toLocaleLowerCase("fr"));
 const validUsername = value => {
   const v = cleanUsername(value);
-  return [...v].length >= 1 && [...v].length <= 50 && !/[\\u0000-\\u001F\\u007F]/u.test(v);
+  return [...v].length >= 1 && [...v].length <= 100 && !/[\\u0000-\\u001F\\u007F]/u.test(v);
 };
 const show = (id, value) => { const el=$(id); if(el) el.textContent=value; };
 
@@ -177,10 +177,20 @@ export async function initializeSocial(user, displayName){
     $("usernameInput").value=validUsername(suggested)?suggested:"copotin";
     $("usernameSetup").classList.remove("hidden");
   }
+  const editUsernameButton=$("editUsernameButton");
+  if(editUsernameButton){
+    editUsernameButton.onclick=()=>{
+      $("usernameInput").value=currentUsername;
+      $("usernameStatus").textContent="Tu peux choisir un nouveau pseudo (100 caractères maximum).";
+      $("usernameSetup").classList.remove("hidden");
+      $("usernameSetup").classList.remove("username-gate");
+      $("usernameInput").focus();
+    };
+  }
   $("saveUsernameButton").onclick=async()=>{
     const value=cleanUsername($("usernameInput").value);
     const status=$("usernameStatus");
-    if(!validUsername(value)){status.textContent="Entre 1 et 50 caractères. Espaces, accents et ponctuation autorisés.";return;}
+    if(!validUsername(value)){status.textContent="Entre 1 et 100 caractères. Espaces, accents, ponctuation et emojis autorisés.";return;}
     try{await reserveUsername(value);status.textContent="Pseudo enregistré ✓";$("usernameSetup").classList.add("hidden");$("usernameSetup").classList.remove("username-gate");document.body.classList.remove("username-required");window.copotinsProfile={username:value};document.dispatchEvent(new CustomEvent("copotins-username-ready",{detail:{username:value}}));}
     catch(e){status.textContent=e.message||"Impossible d'enregistrer ce pseudo.";}
   };

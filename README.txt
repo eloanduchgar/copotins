@@ -139,3 +139,10 @@ IMPORTANT : cette archive contient le code du Worker, mais n'installe pas elle-m
 
 
 V6 - Navigation par onglets Chat / Calendrier / Événements / Amis. Les listes affichent uniquement les pseudos. Un pseudo est obligatoire avant accès à l’application. Les sélecteurs de membres affichent les amis déjà acceptés.
+
+
+VERSION 14 - PSEUDOS ET CALENDRIER
+- Pseudos jusqu’à 100 caractères (espaces, accents, ponctuation et emojis).
+- Bouton « Modifier mon pseudo » dans l’onglet Amis.
+- Calendrier : état local immédiat, écritures Firestore sérialisées et protection contre les snapshots anciens pendant une sauvegarde.
+- Publier également firestore.rules dans la console Firebase.

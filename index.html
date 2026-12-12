@@ -37,7 +37,7 @@
       <p class="muted">Il sera visible par tes amis à la place de ton nom.</p>
       <label class="field">Ton @pseudo<input id="usernameInput" maxlength="100" autocomplete="off" placeholder="ex. eloan.duchgar"></label>
       <button id="saveUsernameButton" class="button primary" type="button">Enregistrer mon pseudo</button>
-      <p id="usernameStatus" class="hint" role="status">Entre 1 et 50 caractères. Espaces, accents et signes autorisés.</p>
+      <p id="usernameStatus" class="hint" role="status">Entre 1 et 100 caractères. Espaces, accents, ponctuation et emojis autorisés.</p>
     </div>
 
   <main class="page">
@@ -72,7 +72,7 @@
     <section class="panel social-panel tab-content" data-tab="friends" id="socialSection">
       <div class="section-heading"><div><p class="eyebrow">TON PROFIL</p><h2>Identité Copotins</h2></div></div>
       <p class="muted">Ton pseudo unique permet à tes amis de te retrouver.</p>
-      <p class="username-current">Ton pseudo : <strong id="socialCurrentUsername">À définir</strong></p>
+      <p class="username-current">Ton pseudo : <strong id="socialCurrentUsername">À définir</strong> <button id="editUsernameButton" class="button secondary" type="button">Modifier mon pseudo</button></p>
       <div class="social-friends">
         <h3>Découvrir les membres</h3>
         <input id="memberSearchInput" class="friend-directory-search" type="search" placeholder="Filtrer les membres de Copotins…" autocomplete="off"><div id="memberDirectory" class="member-directory"><p class="empty">Chargement des membres…</p></div>
