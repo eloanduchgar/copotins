@@ -17,10 +17,28 @@
   <script src="https://cdn.onesignal.com/sdks/web/v16/OneSignalSDK.page.js" defer></script>
 </head>
 <body>
+  <aside id="pushWelcome" class="push-welcome hidden" role="status" aria-live="polite">
+    <div class="push-welcome-copy">
+      <strong>Active les notifications Copotins</strong>
+      <span id="pushWelcomeText">Pour être averti des nouveaux messages, demandes d’amis et événements.</span>
+    </div>
+    <div class="push-welcome-actions">
+      <button id="pushWelcomeEnable" type="button" class="button primary">Activer</button>
+      <button id="pushWelcomeLater" type="button" class="push-later">Plus tard</button>
+    </div>
+  </aside>
   <header class="topbar">
     <a class="brand" href="#"><img class="brand-logo" src="logo-copotins.png" alt="Copotins"></a>
     <div class="top-actions"><button id="installButton" class="install-button" hidden><span>↓</span> Télécharger l’app</button><span class="live"><i></i> Planning partagé</span><span id="currentUserName" class="current-user"></span><div class="notification-wrap"><button id="notificationButton" class="notification-button" aria-label="Notifications">♧<span id="notificationBadge" class="notification-badge" hidden></span></button><div id="notificationPanel" class="notification-panel hidden"><div class="notification-panel-head"><strong>Notifications</strong><button id="enableNotifications" type="button" class="button secondary">Activer les notifications push</button><p id="pushStatus" class="hint" role="status">Les notifications push peuvent être activées sur cet appareil.</p></div><div id="notificationList" class="notification-list"><p class="empty">Chargement…</p></div></div></div><button id="logoutButton" class="logout-button">Déconnexion</button></div>
   </header>
+
+    <div id="usernameSetup" class="username-setup hidden" role="dialog" aria-modal="true" aria-labelledby="usernameGateTitle">
+      <h2 id="usernameGateTitle">Choisis ton pseudo</h2>
+      <p class="muted">Il sera visible par tes amis à la place de ton nom.</p>
+      <label class="field">Ton @pseudo<input id="usernameInput" maxlength="100" autocomplete="off" placeholder="ex. eloan.duchgar"></label>
+      <button id="saveUsernameButton" class="button primary" type="button">Enregistrer mon pseudo</button>
+      <p id="usernameStatus" class="hint" role="status">Entre 1 et 50 caractères. Espaces, accents et signes autorisés.</p>
+    </div>
 
   <main class="page">
     <section class="intro">
@@ -42,13 +60,7 @@
     </section>
 
 
-    <div id="usernameSetup" class="username-setup hidden" role="dialog" aria-modal="true" aria-labelledby="usernameGateTitle">
-      <h2 id="usernameGateTitle">Choisis ton pseudo</h2>
-      <p class="muted">Il sera visible par tes amis à la place de ton nom.</p>
-      <label class="field">Ton @pseudo<input id="usernameInput" maxlength="20" autocomplete="off" placeholder="ex. eloan.duchgar"></label>
-      <button id="saveUsernameButton" class="button primary" type="button">Enregistrer mon pseudo</button>
-      <p id="usernameStatus" class="hint" role="status">3 à 20 caractères : lettres, chiffres, points et tirets bas.</p>
-    </div>
+
 
     <nav class="main-tabs" aria-label="Navigation principale">
       <a class="main-tab active" data-tab-target="chat" href="?page=chat">Chat</a>
@@ -62,8 +74,8 @@
       <p class="muted">Ton pseudo unique permet à tes amis de te retrouver.</p>
       <p class="username-current">Ton pseudo : <strong id="socialCurrentUsername">À définir</strong></p>
       <div class="social-friends">
-        <h3>Ajouter un ami</h3>
-        <div class="friend-search"><input id="friendSearchInput" maxlength="21" placeholder="Rechercher un @pseudo"><button id="sendFriendRequest" class="button primary" type="button">Ajouter</button></div>
+        <h3>Découvrir les membres</h3>
+        <input id="memberSearchInput" class="friend-directory-search" type="search" placeholder="Filtrer les membres de Copotins…" autocomplete="off"><div id="memberDirectory" class="member-directory"><p class="empty">Chargement des membres…</p></div>
         <p id="friendSearchStatus" class="hint" role="status"></p>
         <h3>Demandes reçues</h3><div id="incomingRequests" class="social-list"><p class="empty">Chargement…</p></div>
         <h3>Demandes envoyées</h3><div id="outgoingRequests" class="social-list"><p class="empty">Chargement…</p></div>
@@ -121,17 +133,25 @@
         <button class="button primary" type="submit">Créer le groupe privé</button>
         <p id="privateGroupStatus" class="hint" role="status"></p>
       </form>
-      <div class="private-groups-layout">
-        <div><h3>Mes groupes</h3><div id="privateGroupsList" class="social-list"><p class="empty">Chargement…</p></div></div>
-        <div class="private-chat">
-          <h3 id="privateChatTitle">Discussion</h3>
-          <div id="privateChatMessages" class="private-chat-messages"><p class="empty">Sélectionne un groupe pour ouvrir sa discussion.</p></div>
+      <div class="chat-workspace">
+        <aside class="chat-sidebar">
+          <div class="chat-sidebar-heading"><h3>Discussions</h3><span class="chat-online-dot"></span></div>
+          <div id="chatFriendList" class="chat-contact-list"><p class="empty">Chargement des amis…</p></div>
+          <div class="chat-sidebar-heading chat-groups-heading"><h3>Groupes</h3></div>
+          <div id="privateGroupsList" class="social-list"><p class="empty">Chargement…</p></div>
+        </aside>
+        <section class="private-chat chat-main">
+          <header class="chat-conversation-header">
+            <div class="chat-avatar" id="privateChatAvatar">C</div>
+            <div><h3 id="privateChatTitle">Tes discussions</h3><p id="privateChatSubtitle">Choisis un ami ou un groupe</p></div>
+          </header>
+          <div id="privateChatMessages" class="private-chat-messages"><p class="empty">Sélectionne une conversation pour commencer à discuter.</p></div>
           <form id="privateChatForm" class="private-chat-form">
-            <input id="privateChatInput" maxlength="1000" placeholder="Écrire un message…" autocomplete="off" disabled>
-            <button class="button primary" type="submit" disabled>Envoyer</button>
+            <input id="privateChatInput" maxlength="1000" placeholder="Écris ton message…" autocomplete="off" disabled>
+            <button class="button primary" type="submit" disabled aria-label="Envoyer le message">➤</button>
           </form>
           <p id="privateChatStatus" class="hint" role="status"></p>
-        </div>
+        </section>
       </div>
     </section>
 

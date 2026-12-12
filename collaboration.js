@@ -8,7 +8,7 @@ const ROOT=["groups","copotins"];
 const c=(...p)=>collection(db,...ROOT,...p);
 const d=(...p)=>doc(db,...ROOT,...p);
 const $=id=>document.getElementById(id);
-let me=null,myName="",myUsername="",friends=[],groups=[],selectedGroup=null;
+let me=null,myName="",myUsername="",friends=[],groups=[],selectedGroup=null,selectedChatType=null,selectedChatId=null;
 let stops=[],messageStop=null,privateEventStops=[];
 const esc=s=>String(s||"").slice(0,1000);
 
@@ -39,25 +39,52 @@ function renderGroups(){
   if([...select.options].some(o=>o.value===keep))select.value=keep;
  }
 }
-function selectGroup(g){
- selectedGroup=g.id;renderGroups();
- $("privateChatTitle").textContent=g.name;
+function openChatShell(title,subtitle,avatar){
+ $("privateChatTitle").textContent=title;
+ $("privateChatSubtitle").textContent=subtitle;
+ $("privateChatAvatar").textContent=avatar||"C";
  $("privateChatInput").disabled=false;$("privateChatForm").querySelector("button").disabled=false;
+}
+function renderMessages(snap){
+ const el=$("privateChatMessages");el.innerHTML="";
+ if(snap.empty){el.append(Object.assign(document.createElement("p"),{className:"empty",textContent:"Aucun message pour le moment. Dis bonjour !"}));return;}
+ snap.docs.forEach(ds=>{
+  const m=ds.data(),bubble=document.createElement("article");
+  bubble.className="chat-message"+(m.senderUid===me?" mine":"");
+  const author=document.createElement("strong");author.textContent=m.senderUid===me?"Toi":`@${m.senderUsername||"membre"}`;
+  const body=document.createElement("p");body.textContent=m.text||"";
+  const time=document.createElement("small");time.textContent=m.createdAt?.toDate?m.createdAt.toDate().toLocaleTimeString("fr-FR",{hour:"2-digit",minute:"2-digit"}):"";
+  bubble.append(author,body,time);el.append(bubble);
+ });
+ el.scrollTop=el.scrollHeight;
+}
+function selectGroup(g){
+ selectedGroup=g.id;selectedChatType="group";selectedChatId=g.id;renderGroups();
+ openChatShell(g.name,`${g.memberIds.length} membres · groupe privé`,g.name.slice(0,1).toUpperCase());
  if(messageStop)messageStop();
  const q=query(c("privateGroups",g.id,"messages"),orderBy("createdAt","asc"));
- messageStop=onSnapshot(q,snap=>{
-  const el=$("privateChatMessages");el.innerHTML="";
-  if(snap.empty){el.textContent="Aucun message. Lance la discussion !";return;}
-  snap.docs.forEach(ds=>{
-   const m=ds.data(), bubble=document.createElement("div");
-   bubble.className="chat-message"+(m.senderUid===me?" mine":"");
-   const author=document.createElement("strong");author.textContent=m.senderUid===me?"Toi":`@${m.senderUsername||"pseudo à définir"}`;
-   const body=document.createElement("p");body.textContent=m.text||"";
-   const time=document.createElement("small");time.textContent=m.createdAt?.toDate?m.createdAt.toDate().toLocaleString("fr-FR"):"";
-   bubble.append(author,body,time);el.append(bubble);
-  });
-  el.scrollTop=el.scrollHeight;
- },e=>{console.error(e);status("privateChatStatus","Impossible de charger cette discussion.");});
+ messageStop=onSnapshot(q,renderMessages,e=>{console.error(e);status("privateChatStatus","Impossible de charger cette discussion.");});
+}
+function selectFriend(friend){
+ selectedGroup=null;selectedChatType="direct";
+ const pair=[me,friend.uid].sort();selectedChatId=pair.join("_");
+ renderGroups();renderChatFriends();
+ openChatShell(`@${friend.username}`,"Discussion privée",friend.username.slice(0,1).toUpperCase());
+ const chatRef=d("directChats",selectedChatId);
+ setDoc(chatRef,{participants:pair,updatedAt:serverTimestamp()},{merge:true}).catch(e=>{console.error(e);status("privateChatStatus","Impossible d'ouvrir cette conversation.");});
+ if(messageStop)messageStop();
+ const q=query(c("directChats",selectedChatId,"messages"),orderBy("createdAt","asc"));
+ messageStop=onSnapshot(q,renderMessages,e=>{console.error(e);status("privateChatStatus","Impossible de charger cette discussion.");});
+}
+function renderChatFriends(){
+ const el=$("chatFriendList");if(!el)return;el.innerHTML="";
+ if(!friends.length){el.textContent="Ajoute des amis pour démarrer une discussion.";return;}
+ friends.forEach(f=>{
+  const b=document.createElement("button");b.type="button";b.className="chat-contact"+(selectedChatType==="direct"&&selectedChatId===[me,f.uid].sort().join("_")?" active":"");
+  const av=document.createElement("span");av.className="member-avatar";av.textContent=[...f.username][0]?.toUpperCase()||"?";
+  const name=document.createElement("strong");name.textContent=`@${f.username}`;
+  b.append(av,name);b.addEventListener("click",()=>selectFriend(f));el.append(b);
+ });
 }
 async function createGroup(e){
  e.preventDefault();const name=esc($("privateGroupName").value).trim();
@@ -72,12 +99,13 @@ async function createGroup(e){
  }catch(e){console.error(e);status("privateGroupStatus","Création impossible. Vérifie les règles Firestore.");}
 }
 async function sendMessage(e){
- e.preventDefault();if(!selectedGroup)return;
+ e.preventDefault();if(!selectedChatType||!selectedChatId)return;
  const input=$("privateChatInput"),text=input.value.trim();if(!text)return;
  try{
-  await addDoc(c("privateGroups",selectedGroup,"messages"),{senderUid:me,senderUsername:myUsername,text,createdAt:serverTimestamp()});
+  const path=selectedChatType==="direct"?c("directChats",selectedChatId,"messages"):c("privateGroups",selectedChatId,"messages");
+  await addDoc(path,{senderUid:me,senderUsername:myUsername,text,createdAt:serverTimestamp()});
   input.value="";status("privateChatStatus","");
- }catch(e){console.error(e);status("privateChatStatus","Envoi impossible. Vérifie les règles d'accès.");}
+ }catch(e){console.error(e);status("privateChatStatus","Envoi impossible. Vérifie les règles Firestore.");}
 }
 function watchPrivateEvents(callback){
  privateEventStops.forEach(x=>x());privateEventStops=[];
@@ -109,12 +137,12 @@ export function initializePrivateGroups(user,name,username,onPrivateEvents){
    const member=await getDoc(d("members",friendUid));
    if(member.exists())if(member.data().username)next.push({uid:friendUid,username:member.data().username});
   }
-  friends=next;renderFriendChoices();
+  friends=next;renderFriendChoices();renderChatFriends();
  }));
  const gq=query(c("privateGroups"),where("memberIds","array-contains",me));
  stops.push(onSnapshot(gq,snap=>{
   groups=snap.docs.map(ds=>({id:ds.id,...ds.data()}));
   renderGroups();watchPrivateEvents(onPrivateEvents);
-  if(selectedGroup&&!groups.some(g=>g.id===selectedGroup)){selectedGroup=null;messageStop?.();messageStop=null;}
+  if(selectedGroup&&!groups.some(g=>g.id===selectedGroup)){selectedGroup=null;selectedChatType=null;selectedChatId=null;messageStop?.();messageStop=null;}
  }));
 }

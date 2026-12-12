@@ -8,9 +8,15 @@ const G = "copotins";
 const root = (path) => collection(db, "groups", G, ...path);
 const ref = (path) => doc(db, "groups", G, ...path);
 const $ = (id) => document.getElementById(id);
-let me = null, myName = "", currentUsername = "", stopFns = [];
-const cleanUsername = value => value.trim().toLowerCase().replace(/^@/, "");
-const validUsername = value => /^[a-z0-9._]{3,20}$/.test(value);
+let me = null, myName = "", currentUsername = "", stopFns = [], directoryMembers = [], knownFriends = new Set(), pendingOutgoing = new Set();
+// Pseudos libres : espaces, accents, majuscules, ponctuation et caractères Unicode.
+// 50 caractères maximum ; la clé Firestore est encodée pour accepter les caractères spéciaux.
+const cleanUsername = value => String(value ?? "").normalize("NFC").trim().replace(/^@/, "");
+const usernameKey = value => encodeURIComponent(cleanUsername(value).toLocaleLowerCase("fr"));
+const validUsername = value => {
+  const v = cleanUsername(value);
+  return [...v].length >= 1 && [...v].length <= 50 && !/[\\u0000-\\u001F\\u007F]/u.test(v);
+};
 const show = (id, value) => { const el=$(id); if(el) el.textContent=value; };
 
 function stopAll(){ stopFns.forEach(fn=>fn()); stopFns=[]; }
@@ -18,7 +24,7 @@ function row(text, cls="social-row"){ const el=document.createElement("div");el.
 function userLabel(data){ return `@${data.username || "pseudo à définir"}`; }
 
 async function reserveUsername(username){
-  const usernameRef=ref(["usernames", username]);
+  const usernameRef=ref(["usernames", usernameKey(username)]);
   const memberRef=ref(["members", me]);
   await runTransaction(db, async tx=>{
     const existing=await tx.get(usernameRef);
@@ -26,9 +32,9 @@ async function reserveUsername(username){
     const old=await tx.get(memberRef);
     const oldUsername=old.data()?.usernameLower;
     tx.set(usernameRef,{uid:me, username, createdAt:serverTimestamp()});
-    tx.set(memberRef,{name:myName,availability:old.data()?.availability||{},updatedAt:serverTimestamp(),username,usernameLower:username,profileUpdatedAt:serverTimestamp()},{merge:true});
+    tx.set(memberRef,{name:myName,availability:old.data()?.availability||{},updatedAt:serverTimestamp(),username,usernameLower:usernameKey(username),profileUpdatedAt:serverTimestamp()},{merge:true});
     if(oldUsername && oldUsername!==username){
-      const oldRef=ref(["usernames",oldUsername]);
+      const oldRef=ref(["usernames",usernameKey(oldUsername)]);
       tx.delete(oldRef);
     }
   });
@@ -41,12 +47,21 @@ function watchSocial(){
   const incoming=query(root(["friendRequests"]),where("recipientUid","==",me),where("status","==","pending"));
   const outgoing=query(root(["friendRequests"]),where("senderUid","==",me),where("status","==","pending"));
   const friends=query(root(["friendships"]),where("participants","array-contains",me));
+  const members=collection(db,"groups",G,"members");
   stopFns.push(onSnapshot(incoming,s=>renderRequests("incomingRequests",s.docs,true),e=>console.error(e)));
   stopFns.push(onSnapshot(outgoing,s=>renderRequests("outgoingRequests",s.docs,false),e=>console.error(e)));
-  stopFns.push(onSnapshot(friends,s=>renderFriends(s.docs),e=>console.error(e)));
+  stopFns.push(onSnapshot(friends,s=>{
+    knownFriends=new Set(s.docs.map(d=>d.data().participants.find(uid=>uid!==me)));
+    renderFriends(s.docs); renderMemberDirectory();
+  },e=>console.error(e)));
+  stopFns.push(onSnapshot(members,s=>{
+    directoryMembers=s.docs.map(d=>({uid:d.id,...d.data()})).filter(x=>x.uid!==me && x.username);
+    renderMemberDirectory();
+  },e=>console.error(e)));
 }
 function renderRequests(id,docs,incoming){
   const el=$(id); if(!el)return; el.innerHTML="";
+  if(!incoming) pendingOutgoing=new Set(docs.map(d=>d.data().recipientUid));
   if(!docs.length){el.append(row(incoming?"Aucune demande reçue.":"Aucune demande en attente."));return;}
   docs.forEach(d=>{
     const x=d.data(); const line=document.createElement("div");line.className="social-row social-row-actions";
@@ -59,6 +74,39 @@ function renderRequests(id,docs,incoming){
     }
     el.append(line);
   });
+}
+function renderMemberDirectory(){
+  const el=$("memberDirectory"); if(!el)return;
+  const filter=($("memberSearchInput")?.value||"").trim().toLocaleLowerCase("fr");
+  el.innerHTML="";
+  const list=directoryMembers.filter(x=>String(x.username||"").toLocaleLowerCase("fr").includes(filter));
+  if(!list.length){el.append(row(filter?"Aucun membre ne correspond.":"Aucun autre membre avec un pseudo pour le moment."));return;}
+  list.forEach(member=>{
+    const line=document.createElement("div");line.className="member-directory-row";
+    const avatar=document.createElement("span");avatar.className="member-avatar";avatar.textContent=[...member.username][0]?.toUpperCase()||"?";
+    const label=document.createElement("strong");label.textContent=`@${member.username}`;
+    const action=document.createElement("button");action.type="button";action.className="button small";
+    if(knownFriends.has(member.uid)){action.textContent="Déjà amis";action.disabled=true;}
+    else if(pendingOutgoing.has(member.uid)){action.textContent="Demande envoyée";action.disabled=true;}
+    else {action.textContent="Ajouter";action.classList.add("primary");action.addEventListener("click",()=>sendFriendRequestTo(member,action));}
+    line.append(avatar,label,action);el.append(line);
+  });
+}
+async function sendFriendRequestTo(target,button){
+  button.disabled=true;button.textContent="Envoi…";
+  try{
+    const requestId=`${me}_${target.uid}`,requestRef=ref(["friendRequests",requestId]);
+    const old=await getDoc(requestRef);
+    if(old.exists() && old.data().status==="pending")throw new Error("Demande déjà envoyée.");
+    if(old.exists())await deleteDoc(requestRef);
+    await setDoc(requestRef,{
+      senderUid:me,recipientUid:target.uid,status:"pending",
+      senderName:currentUsername,senderUsername:currentUsername,
+      recipientName:target.name||"Membre",recipientUsername:target.username||"",
+      createdAt:serverTimestamp(),updatedAt:serverTimestamp()
+    });
+    pendingOutgoing.add(target.uid);button.textContent="Demande envoyée";
+  }catch(e){button.disabled=false;button.textContent="Ajouter";alert(e.message||"Impossible d'envoyer la demande.");}
 }
 function renderFriends(docs){
   const el=$("friendsList"); if(!el)return;el.innerHTML="";
@@ -86,10 +134,10 @@ async function acceptRequest(requestId,data){
 async function searchAndSend(){
   const input=$("friendSearchInput"), status=$("friendSearchStatus");
   const username=cleanUsername(input.value);
-  if(!validUsername(username)){status.textContent="Pseudo invalide : 3 à 20 caractères (lettres, chiffres, point ou tiret bas).";return;}
+  if(!validUsername(username)){status.textContent="Pseudo invalide : entre 1 et 50 caractères. Les espaces, accents et signes sont autorisés.";return;}
   status.textContent="Recherche…";
   try{
-    const usernameSnap=await getDoc(ref(["usernames",username]));
+    const usernameSnap=await getDoc(ref(["usernames",usernameKey(username)]));
     if(!usernameSnap.exists()){status.textContent="Aucun membre ne possède ce pseudo.";return;}
     const targetUid=usernameSnap.data().uid;
     if(targetUid===me){status.textContent="Tu ne peux pas t'ajouter toi-même.";return;}
@@ -119,7 +167,7 @@ async function searchAndSend(){
 export async function initializeSocial(user, displayName){
   me=user.uid;myName=displayName;
   const memberSnap=await getDoc(ref(["members",me]));
-  const saved=memberSnap.data()?.usernameLower || memberSnap.data()?.username || "";
+  const saved=memberSnap.data()?.username || "";
   currentUsername=saved;
   if(saved){show("socialCurrentUsername",`@${saved}`);$("usernameInput").value=saved;window.copotinsProfile={username:saved};}
   else{
@@ -132,11 +180,11 @@ export async function initializeSocial(user, displayName){
   $("saveUsernameButton").onclick=async()=>{
     const value=cleanUsername($("usernameInput").value);
     const status=$("usernameStatus");
-    if(!validUsername(value)){status.textContent="3 à 20 caractères : lettres minuscules, chiffres, points et tirets bas.";return;}
+    if(!validUsername(value)){status.textContent="Entre 1 et 50 caractères. Espaces, accents et ponctuation autorisés.";return;}
     try{await reserveUsername(value);status.textContent="Pseudo enregistré ✓";$("usernameSetup").classList.add("hidden");$("usernameSetup").classList.remove("username-gate");document.body.classList.remove("username-required");window.copotinsProfile={username:value};document.dispatchEvent(new CustomEvent("copotins-username-ready",{detail:{username:value}}));}
     catch(e){status.textContent=e.message||"Impossible d'enregistrer ce pseudo.";}
   };
-  $("sendFriendRequest").onclick=searchAndSend;
+  $("memberSearchInput").addEventListener("input",renderMemberDirectory);
   watchSocial();
   if(!saved) await new Promise(resolve=>document.addEventListener("copotins-username-ready",resolve,{once:true}));
 }

@@ -494,6 +494,21 @@ function watchNotifications() {
   },error=>console.error("Notifications",error));
 }
 
+function updatePushWelcome(enabled){
+  const welcome=$("pushWelcome");
+  if(!welcome)return;
+  const dismissed=sessionStorage.getItem("copotins-push-later")==="1";
+  const denied=("Notification" in window) && Notification.permission==="denied";
+  welcome.classList.toggle("hidden",!!enabled || dismissed);
+  const text=$("pushWelcomeText"),button=$("pushWelcomeEnable");
+  if(denied){
+    if(text)text.textContent="Les notifications sont bloquées par ton navigateur. Autorise-les dans les réglages du site, puis recharge Copotins.";
+    if(button){button.textContent="Voir les instructions";button.disabled=true;}
+  }else{
+    if(text)text.textContent="Pour être averti des nouveaux messages, demandes d’amis et événements, même lorsque Copotins est fermé.";
+    if(button){button.textContent="Activer";button.disabled=false;}
+  }
+}
 async function refreshPushButton() {
   const button=$("enableNotifications"), status=$("pushStatus");
   try {
@@ -501,17 +516,13 @@ async function refreshPushButton() {
     pushEnabled = !!OneSignal.User.PushSubscription.optedIn;
     button.textContent = pushEnabled ? "Désactiver les notifications push" : "Activer les notifications push";
     status.textContent = pushEnabled ? "Notifications push activées sur cet appareil ✓" : "Active les notifications pour recevoir les nouveautés même lorsque Copotins est fermé.";
-    const welcome=$("pushWelcome");
-    if(welcome){
-      const dismissed=sessionStorage.getItem("copotins-push-later")==="1";
-      welcome.classList.toggle("hidden",pushEnabled || dismissed || Notification.permission==="denied");
-    }
+    updatePushWelcome(pushEnabled);
+
   } catch (error) {
     pushEnabled = false;
     button.textContent = "Activer les notifications push";
     status.textContent = "Initialisation push impossible. Vérifie la configuration OneSignal et le service worker.";
-    const welcome=$("pushWelcome");
-    if(welcome && Notification.permission!=="denied" && sessionStorage.getItem("copotins-push-later")!=="1") welcome.classList.remove("hidden");
+    updatePushWelcome(false);
     console.error(error);
   }
 }
@@ -524,6 +535,7 @@ async function disablePushNotifications() {
     pushEnabled=false;
     $("enableNotifications").textContent="Activer les notifications push";
     status.textContent="Notifications push désactivées sur cet appareil.";
+    updatePushWelcome(false);
   } catch(error) {
     console.error("Désactivation push",error);
     status.textContent="Impossible de désactiver les notifications.";
@@ -544,6 +556,7 @@ async function enablePushNotifications() {
     await OneSignal.User.PushSubscription.optIn();
     pushEnabled=true;
     $("pushWelcome")?.classList.add("hidden");
+    sessionStorage.removeItem("copotins-push-later");
     button.textContent="Désactiver les notifications push";
     status.textContent="Notifications push activées sur cet appareil ✓";
   } catch(error) {
