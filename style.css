@@ -103,3 +103,25 @@ footer{text-align:center;color:#9aa2b4;font-size:10px;line-height:1.8;padding:12
   .install-button{font-size:0;padding:9px}
   .install-button span{font-size:15px}
 }
+
+/* Disponibilités binaires, albums et notifications */
+.day.unavailable{background:#fff;border-color:#edf0f5}
+.album-tools{grid-column:1/-1;display:flex;justify-content:flex-end;margin-bottom:4px}
+.zip-button{min-height:32px;font-size:10px}
+.photo-tools{display:flex;gap:5px;flex-wrap:wrap;margin-top:6px}
+.photo-action{border:1px solid var(--line);border-radius:7px;background:#fff;padding:5px 7px;font:inherit;font-size:9px;font-weight:700;color:#353632;cursor:pointer}
+.photo-action.danger{color:#bd4d55;border-color:#f1d5d7}
+.notification-wrap{position:relative}
+.notification-button{position:relative;border:1px solid var(--line);background:#fff;border-radius:10px;width:36px;height:36px;font-size:19px;cursor:pointer;color:var(--navy)}
+.notification-badge{position:absolute;top:-5px;right:-5px;min-width:17px;height:17px;padding:0 4px;border-radius:99px;background:#e34f42;color:#fff;font-size:9px;font-weight:800;display:grid;place-items:center}
+.notification-panel{position:absolute;z-index:20;right:0;top:44px;width:min(360px,calc(100vw - 24px));max-height:420px;overflow:auto;background:#fff;border:1px solid var(--line);border-radius:14px;box-shadow:0 14px 40px #24232120;padding:12px}
+.notification-panel-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px;font-size:13px}
+.notification-panel-head .button{font-size:9px;min-height:30px;padding:0 9px}
+.notification-list{display:grid;gap:6px}
+.notification-item{display:flex;flex-direction:column;align-items:flex-start;gap:4px;text-align:left;border:1px solid var(--line);background:#fff;border-radius:9px;padding:9px;font:inherit;cursor:pointer}
+.notification-item strong{font-size:11px;color:var(--navy)}
+.notification-item span{font-size:10px;line-height:1.45;color:var(--muted)}
+.notification-item.read{opacity:.62;background:#f8faf9}
+@media(max-width:600px){.top-actions{gap:7px}.notification-button{width:32px;height:32px}.notification-panel{right:-48px}}
+
+.notification-badge[hidden]{display:none}

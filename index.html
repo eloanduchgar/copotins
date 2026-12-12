@@ -14,11 +14,12 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <link rel="apple-touch-icon" href="favicon.png">
   <link rel="stylesheet" href="style.css">
+  <script src="https://cdn.onesignal.com/sdks/web/v16/OneSignalSDK.page.js" defer></script>
 </head>
 <body>
   <header class="topbar">
     <a class="brand" href="#"><img class="brand-logo" src="logo-copotins.png" alt="Copotins"></a>
-    <div class="top-actions"><button id="installButton" class="install-button" hidden><span>↓</span> Télécharger l’app</button><span class="live"><i></i> Planning partagé</span><span id="currentUserName" class="current-user"></span><button id="logoutButton" class="logout-button">Déconnexion</button></div>
+    <div class="top-actions"><button id="installButton" class="install-button" hidden><span>↓</span> Télécharger l’app</button><span class="live"><i></i> Planning partagé</span><span id="currentUserName" class="current-user"></span><div class="notification-wrap"><button id="notificationButton" class="notification-button" aria-label="Notifications">♧<span id="notificationBadge" class="notification-badge" hidden></span></button><div id="notificationPanel" class="notification-panel hidden"><div class="notification-panel-head"><strong>Notifications</strong><button id="enableNotifications" type="button" class="button secondary">Activer les notifications push</button><p id="pushStatus" class="hint" role="status">Les notifications push peuvent être activées sur cet appareil.</p></div><div id="notificationList" class="notification-list"><p class="empty">Chargement…</p></div></div></div><button id="logoutButton" class="logout-button">Déconnexion</button></div>
   </header>
 
   <main class="page">
@@ -54,10 +55,9 @@
       </div>
       <div class="legend">
         <span><i class="key available"></i> Disponible</span>
-        <span><i class="key unavailable"></i> Indisponible</span>
         <span><i class="key holiday"></i> Vacances zone C</span>
       </div>
-      <p class="instruction">Appuie sur une journée pour changer ton statut : disponible → indisponible → non renseigné.</p>
+      <p class="instruction">Appuie sur une journée pour la marquer disponible. Si tu la laisses vide, tu es considéré comme indisponible. Appuie à nouveau pour retirer ta disponibilité.</p>
       <div class="weekdays">
         <span>L</span><span>M</span><span>M</span><span>J</span><span>V</span><span>S</span><span>D</span>
       </div>

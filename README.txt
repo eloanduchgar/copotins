@@ -1,43 +1,72 @@
-COPOTINS V5 — ÉVÉNEMENTS, ALBUMS PHOTO ET INSTALLATION
+COPOTINS — VERSION NOTIFICATIONS ONESIGNAL + CLOUDFLARE
 
-FONCTIONNALITÉS
-- Création d'événements (nom, date, heure, lieu, description).
-- Chaque membre peut répondre : Présent, Absent ou Je dois demander.
-- Les réponses et leurs compteurs sont synchronisés en direct.
-- Chaque événement possède un album photo partagé.
-- Ajout de photos depuis mobile ou ordinateur, compressées dans le navigateur et enregistrées directement dans Firestore (sans Firebase Storage).
-- Bouton « Télécharger l’app » : installation PWA sur les navigateurs compatibles.
-- Sur iPhone/iPad : Safari > Partager > Sur l'écran d'accueil.
-- Le planning, le logo, la charte graphique et le copyright EDG sont conservés.
+CONTENU
+- Calendrier partagé et disponibilités.
+- Événements et réponses Présent / Absent / Je dois demander.
+- Albums photo stockés dans Firestore (sans Firebase Storage).
+- Centre de notifications interne Firestore.
+- Notifications Web Push OneSignal envoyées par un Cloudflare Worker.
+- PWA : le service worker sw.js conserve le cache hors ligne et intègre le SDK OneSignal.
 
-CONFIGURATION FIREBASE À FAIRE
-1. Firebase Console > Authentication : activer Adresse e-mail/Mot de passe.
-2. Firestore Database : ouvrir Règles, remplacer par firestore.rules et Publier.
-3. Aucun bucket Firebase Storage n'est nécessaire : les photos compressées sont enregistrées dans les documents Firestore.
-4. Authentication > Paramètres > Domaines autorisés : ajouter le domaine Firebase Hosting.
+ARCHITECTURE DES NOTIFICATIONS
+1. Chaque membre se connecte à Firebase Authentication.
+2. Le SDK OneSignal associe l'appareil à l'identifiant Firebase UID avec OneSignal.login(uid).
+3. Le membre active les notifications depuis le bouton de la cloche.
+4. Lors d'un événement, d'une réponse ou d'un ajout de photo, Copotins crée d'abord la notification interne Firestore.
+5. Le navigateur appelle le Worker Cloudflare avec le jeton Firebase de l'utilisateur connecté.
+6. Le Worker vérifie le jeton Firebase, l'appartenance de l'expéditeur et du destinataire au groupe, ainsi que l'événement/réponse/photo concerné, puis demande à OneSignal d'envoyer le push.
 
-TEST LOCAL
-Depuis le dossier du projet :
-  python -m http.server 8000
-Ouvrir http://localhost:8000/login.html
-Les fonctions PWA d'installation nécessitent HTTPS (ou localhost). Firebase Hosting fournit HTTPS.
+CONFIGURATION ONESIGNAL
+- App ID utilisé : 028e5ea8-c344-429a-bfb7-868425554f39
+- Dans les réglages Web Push OneSignal, configure le site avec l'origine https://eloanduchgar.github.io.
+- GitHub Pages utilise le chemin /copotins/ ; le SDK OneSignal est configuré pour le service worker /copotins/sw.js avec le scope /copotins/.
+- La clé REST API OneSignal ne doit jamais être ajoutée aux fichiers du site ou au dépôt GitHub.
 
-PUBLICATION
-Dans le dossier :
-  firebase login
-  firebase deploy --only hosting
-Pour publier les règles :
-  firebase deploy --only firestore:rules,storage
-Ou coller les deux fichiers de règles dans la console Firebase.
+CONFIGURATION CLOUDFLARE WORKER
+1. Ouvrir le Worker Cloudflare nommé copotins.
+2. Remplacer son code par cloudflare-worker/worker.js.
+3. Dans Settings > Variables and Secrets, créer ou vérifier un Secret nommé ONESIGNAL_REST_API_KEY contenant la clé REST API OneSignal (valeur saisie uniquement dans Cloudflare).
+4. Déployer le Worker.
+5. Son URL doit être https://copotins.eloan-duch.workers.dev/ ; si l'URL est différente, modifier PUSH_WORKER_URL dans app.js avant publication.
+6. Le Worker refuse les appels dont l'origine HTTP n'est pas https://eloanduchgar.github.io. Le test direct depuis l'aperçu Cloudflare peut donc afficher « Origine non autorisée » ; cela ne prouve pas que le Worker est en panne.
 
-IMPORTANT — VIE PRIVÉE ET PHOTOS
-Les événements, les réponses et les photos sont visibles par les comptes connectés au projet Copotins.
-Les règles autorisent les comptes connectés à consulter les albums et les réponses ; les utilisateurs ne peuvent modifier que leurs propres réponses et téléverser leurs propres photos.
-Le lien d'accès au site n'est pas une invitation privée : toute personne qui crée un compte peut rejoindre le groupe. Il faudra ajouter un code d'invitation côté serveur pour réserver l'accès au cercle d'amis.
-Avant de publier des photos de quelqu'un, demande son accord. Évite les images contenant des informations personnelles ou sensibles.
-Les photos sont stockées dans Firestore sous forme d'images JPEG compressées (environ 650 Ko maximum visé par photo, avec limite technique de sécurité). Firestore impose 1 Mio maximum par document et son offre gratuite comporte des quotas de stockage, lectures et écritures. Surveille la consommation dans Firebase Console ; de nombreux albums volumineux peuvent dépasser les quotas gratuits.
+PUBLICATION DU SITE
+- Remplacer les fichiers du dépôt GitHub Pages par le contenu du dossier copotins.
+- Publier le dépôt, puis ouvrir https://eloanduchgar.github.io/copotins/.
+- Le fichier sw.js existant a été conservé et intègre maintenant le SDK OneSignal. Il ne faut pas ajouter un deuxième service worker OneSignal au même scope.
+- Les anciens caches PWA sont invalidés avec copotins-shell-v4.
 
-SIGNATURE
+RÈGLES FIRESTORE
+- Le fichier firestore.rules conserve les règles du calendrier, des événements, des réponses, des photos et des notifications internes.
+- Publier firestore.rules dans Firebase Console > Firestore Database > Rules.
+- Aucune collection pushTokens n'est nécessaire dans cette version.
+- Aucun déploiement Firebase Cloud Functions n'est requis.
+
+ACTIVATION PAR CHAQUE MEMBRE
+- Chaque membre ouvre Copotins, se connecte, ouvre la cloche et clique sur « Activer les notifications push ».
+- Chaque navigateur/appareil doit être autorisé individuellement.
+- Sur iPhone/iPad, le site doit être ajouté à l'écran d'accueil et ouvert depuis son icône. Web Push nécessite iOS/iPadOS 16.4 ou ultérieur.
+- Sur Android/ordinateur, utiliser un navigateur compatible et autoriser les notifications.
+
+TEST CONSEILLÉ
+1. Publier d'abord le Worker et le site.
+2. Ouvrir Copotins depuis son URL GitHub Pages et activer les notifications sur deux comptes/appareils de test.
+3. Depuis le premier compte, créer un événement : le second doit recevoir le push.
+4. Répondre à l'événement depuis le second compte : le créateur doit recevoir le push.
+5. Ajouter une photo : les autres membres doivent recevoir le push.
+6. Vérifier également que les notifications apparaissent dans le centre interne de Copotins.
+
+LIMITES ET SÉCURITÉ
+- Les quotas et conditions des offres gratuites OneSignal et Cloudflare peuvent évoluer ; vérifier les tableaux de bord fournisseurs.
+- Le Worker valide les requêtes avec Firebase Authentication et les règles Firestore ; CORS seul n'est pas une authentification.
+- La clé REST API OneSignal reste uniquement dans le secret Cloudflare.
+- Les notifications internes restent dans Firestore même si l'envoi push échoue.
+- Les notifications push nécessitent que chaque destinataire ait activé OneSignal sur son appareil.
+- Cette archive est préparée mais n'est pas publiée automatiquement sur GitHub Pages ou Cloudflare.
+
+DONNÉES EXISTANTES
+- Les chemins Firestore existants du calendrier, des événements, des réponses, des albums et des notifications sont conservés.
+- Aucun transfert ou effacement des données Firestore n'est effectué par cette archive.
+- La version remplace l'ancien système Firebase Cloud Messaging client/Cloud Functions par OneSignal + Cloudflare Worker.
+
 © 2026 EDG · Tous droits réservés.
-
-V6 : Firebase Storage supprimé. Les photos sont compressées dans le navigateur et stockées directement dans Firestore.

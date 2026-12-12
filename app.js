@@ -1,8 +1,8 @@
-import { auth, db } from "./firebase-config.js";
+import { app, auth, db } from "./firebase-config.js";
 import { onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
 import {
   doc, setDoc, onSnapshot, collection, serverTimestamp, addDoc,
-  query, orderBy
+  query, orderBy, where, deleteDoc, updateDoc, getDocs
 } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
 
 const GROUP_ID = "copotins";
@@ -24,7 +24,10 @@ const isHoliday = key => holidays.find(h => key>=h.start && key<=h.end);
 const monthFmt = new Intl.DateTimeFormat("fr-FR",{month:"long",year:"numeric"});
 const dateFmt = new Intl.DateTimeFormat("fr-FR",{weekday:"long",day:"numeric",month:"long",year:"numeric"});
 let currentMonth = new Date(2026, 11, 1);
-let uid = null, myName = "", myAvailability = {}, people = [], events = [], eventUnsubscribers = new Map(), deferredInstallPrompt = null;
+let uid = null, myName = "", myAvailability = {}, people = [], events = [], eventUnsubscribers = new Map(), deferredInstallPrompt = null, notificationUnsubscribe = null, notifications = [];
+const ONESIGNAL_APP_ID = "028e5ea8-c344-429a-bfb7-868425554f39";
+const PUSH_WORKER_URL = "https://copotins.eloan-duch.workers.dev/";
+let oneSignalInstance = null, oneSignalReady = null, pushEnabled = false;
 let saving = false;
 
 function setMessage(message, error=false) {
@@ -58,7 +61,7 @@ function renderCalendar() {
   const today=new Date();
   for(let n=1;n<=days;n++){
     const d=new Date(year,month,n), key=dateKey(d), holiday=isHoliday(key);
-    const status=myAvailability[key]||"";
+    const status=myAvailability[key]==="available"?"available":"";
     const button=document.createElement("button");
     button.type="button"; button.className="day";
     if(status) button.classList.add(status);
@@ -66,12 +69,11 @@ function renderCalendar() {
     if(sameDay(d,today)) button.classList.add("today");
     const number=document.createElement("span");number.className="num";number.textContent=n;
     const label=document.createElement("span");label.className="status";
-    label.textContent=status==="available"?"Dispo":status==="unavailable"?"Pas dispo":holiday?holiday.name:"";
+    label.textContent=status==="available"?"Dispo":holiday?holiday.name:"";
     button.append(number,label);
-    button.title=`${dateFmt.format(d)}${holiday?" · Vacances "+holiday.name:""} · ${status==="available"?"Disponible":status==="unavailable"?"Indisponible":"Non renseigné"}`;
+    button.title=`${dateFmt.format(d)}${holiday?" · Vacances "+holiday.name:""} · ${status==="available"?"Disponible":"Non disponible"}`;
     button.addEventListener("click",()=>{
-      const next=status===""?"available":status==="available"?"unavailable":"";
-      setAvailability(key,next);
+      setAvailability(key,status==="available"?"":"available");
     });
     root.append(button);
   }
@@ -131,6 +133,10 @@ async function answerEvent(eventId,status) {
     await setDoc(doc(db,"groups",GROUP_ID,"events",eventId,"responses",uid),{
       uid, name:myName, status, updatedAt:serverTimestamp()
     });
+    const event=events.find(e=>e.id===eventId);
+    if(event?.createdBy && event.createdBy!==uid){
+      await createNotification(event.createdBy,{title:"Nouvelle réponse",message:`${myName} a répondu « ${responseLabel(status)} » à ${event.title||"un événement"}.`,type:"response",eventId});
+    }
   } catch(error) {
     console.error(error);
     setMessage("Impossible d’enregistrer ta réponse à cet événement.",true);
@@ -203,7 +209,7 @@ function renderEvents() {
     album.append(gallery);card.append(album);
     root.append(card);
     subscribeEventResponses(event.id,card);
-    subscribeEventPhotos(event.id,gallery);
+    subscribeEventPhotos(event.id,gallery,event.title);
   });
 }
 async function createEvent(event) {
@@ -212,12 +218,13 @@ async function createEvent(event) {
   const date=$("eventDate").value;
   if(!title||!date){$("eventFormMessage").textContent="Indique au minimum un nom et une date.";return;}
   try {
-    await addDoc(eventsCollection(),{
+    const createdEvent = await addDoc(eventsCollection(),{
       title, date, time:$("eventTime").value,
       place:$("eventPlace").value.trim(),
       description:$("eventDescription").value.trim(),
       createdBy:uid, createdByName:myName, createdAt:serverTimestamp()
     });
+    await notifyMembers({title:"Nouvel événement", message:`${myName} a créé « ${title} ».`, type:"event", eventId:createdEvent.id});
     $("eventForm").reset();$("eventForm").classList.add("hidden");
     $("eventFormMessage").textContent="";
   } catch(error) {
@@ -281,13 +288,15 @@ async function uploadEventPhotos(eventId, files, album) {
   for(const file of allowed){
     try{
       const dataUrl=await compressPhoto(file);
-      await addDoc(collection(db,"groups",GROUP_ID,"events",eventId,"photos"),{
+      const uploadedPhoto = await addDoc(collection(db,"groups",GROUP_ID,"events",eventId,"photos"),{
         name:file.name.slice(0,100),
         dataUrl,
         uploadedBy:uid,
         uploadedByName:myName,
         createdAt:serverTimestamp()
       });
+      const event=events.find(e=>e.id===eventId);
+      await notifyMembers({title:"Nouvelle photo",message:`${myName} a ajouté une photo à « ${event?.title||"un événement"} ».`,type:"photo",eventId,photoId:uploadedPhoto.id});
     }catch(error){
       console.error(error);
       setMessage(error.message || "Une photo n’a pas pu être ajoutée.",true);
@@ -296,19 +305,204 @@ async function uploadEventPhotos(eventId, files, album) {
   setMessage("Album photo mis à jour.");
 }
 
-function subscribeEventPhotos(eventId,gallery) {
+function dataUrlToBlob(dataUrl) {
+  const [header, encoded] = dataUrl.split(",");
+  const mime = header.match(/data:([^;]+)/)?.[1] || "image/jpeg";
+  const binary = atob(encoded);
+  const bytes = new Uint8Array(binary.length);
+  for (let i=0;i<binary.length;i++) bytes[i]=binary.charCodeAt(i);
+  return new Blob([bytes],{type:mime});
+}
+function safeFilename(name) {
+  return (name||"photo.jpg").replace(/[\\/:*?"<>|]+/g,"_").slice(0,90) || "photo.jpg";
+}
+function downloadPhoto(photo) {
+  const url=URL.createObjectURL(dataUrlToBlob(photo.dataUrl));
+  const a=document.createElement("a");a.href=url;a.download=safeFilename(photo.name);document.body.append(a);a.click();a.remove();
+  setTimeout(()=>URL.revokeObjectURL(url),1500);
+}
+async function downloadAlbum(eventId,eventTitle) {
+  const status=$("saveStatus");
+  try {
+    status.textContent="Préparation du ZIP…";
+    const snap=await getDocs(collection(db,"groups",GROUP_ID,"events",eventId,"photos"));
+    if(snap.empty){status.textContent="Cet album ne contient aucune photo.";return;}
+    const JSZip=(await import("https://cdn.jsdelivr.net/npm/jszip@3.10.1/+esm")).default;
+    const zip=new JSZip();
+    snap.docs.forEach((d,i)=>{const photo=d.data();zip.file(`${String(i+1).padStart(2,"0")}-${safeFilename(photo.name)}`,dataUrlToBlob(photo.dataUrl));});
+    const blob=await zip.generateAsync({type:"blob"});
+    const url=URL.createObjectURL(blob),a=document.createElement("a");
+    a.href=url;a.download=`Copotins-${safeFilename(eventTitle||"album")}.zip`;document.body.append(a);a.click();a.remove();
+    setTimeout(()=>URL.revokeObjectURL(url),3000);
+    status.textContent=`${snap.size} photo(s) téléchargée(s) en ZIP ✓`;
+  } catch(error) { console.error(error);status.textContent="Impossible de créer le ZIP. Réessaie."; }
+}
+async function deletePhoto(eventId,photoId) {
+  if(!confirm("Supprimer définitivement cette photo de l’album ?"))return;
+  try { await deleteDoc(doc(db,"groups",GROUP_ID,"events",eventId,"photos",photoId));setMessage("Photo supprimée ✓"); }
+  catch(error){console.error(error);setMessage("Suppression impossible : seul·e l’auteur·e de la photo peut la supprimer.",true);}
+}
+function subscribeEventPhotos(eventId,gallery,eventTitle) {
   onSnapshot(collection(db,"groups",GROUP_ID,"events",eventId,"photos"),snapshot=>{
     gallery.innerHTML="";
+    const albumTools=document.createElement("div");albumTools.className="album-tools";
+    const zipButton=safeText("button","button secondary zip-button","↓ Télécharger tout l’album (.zip)");zipButton.type="button";zipButton.disabled=snapshot.empty;
+    zipButton.addEventListener("click",()=>downloadAlbum(eventId,eventTitle));
+    albumTools.append(zipButton);gallery.append(albumTools);
     if(snapshot.empty){gallery.append(safeText("p","empty","Les photos de cette journée apparaîtront ici."));return;}
     snapshot.docs.forEach(photoDoc=>{
       const photo=photoDoc.data();
       const figure=document.createElement("figure");figure.className="photo-item";
       const img=document.createElement("img");img.src=photo.dataUrl;img.alt=photo.name||"Photo de l’événement";img.loading="lazy";
       const caption=safeText("figcaption","",`Par ${photo.uploadedByName||"un copotin"}`);
-      figure.append(img,caption);gallery.append(figure);
+      const tools=document.createElement("div");tools.className="photo-tools";
+      const download=safeText("button","photo-action","↓ Télécharger");download.type="button";download.addEventListener("click",()=>downloadPhoto(photo));tools.append(download);
+      if(photo.uploadedBy===uid){const remove=safeText("button","photo-action danger","Supprimer");remove.type="button";remove.addEventListener("click",()=>deletePhoto(eventId,photoDoc.id));tools.append(remove);}
+      figure.append(img,caption,tools);gallery.append(figure);
     });
   },error=>console.error("Album photo",error));
 }
+
+// Notifications Firestore (centre interne) + push OneSignal.
+const notificationsCollection=()=>collection(db,"groups",GROUP_ID,"notifications");
+
+function initializeOneSignal() {
+  if (oneSignalReady) return oneSignalReady;
+  oneSignalReady = new Promise((resolve, reject) => {
+    window.OneSignalDeferred = window.OneSignalDeferred || [];
+    window.OneSignalDeferred.push(async (OneSignal) => {
+      try {
+        await OneSignal.init({
+          appId: ONESIGNAL_APP_ID,
+          serviceWorkerPath: "/copotins/sw.js",
+          serviceWorkerParam: { scope: "/copotins/" }
+        });
+        oneSignalInstance = OneSignal;
+        resolve(OneSignal);
+      } catch (error) {
+        console.error("Initialisation OneSignal", error);
+        reject(error);
+      }
+    });
+  });
+  return oneSignalReady;
+}
+
+async function sendPushToMember(recipientId, payload) {
+  if (!recipientId || recipientId === uid) return;
+  const user = auth.currentUser;
+  if (!user) throw new Error("Session Firebase absente.");
+  const idToken = await user.getIdToken();
+  const response = await fetch(PUSH_WORKER_URL, {
+    method: "POST",
+    headers: {
+      "Authorization": `Bearer ${idToken}`,
+      "Content-Type": "application/json"
+    },
+    body: JSON.stringify({
+      recipientId,
+      type: payload.type,
+      eventId: payload.eventId || "",
+      photoId: payload.photoId || ""
+    })
+  });
+  const result = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(result.error || `Erreur du service push (${response.status}).`);
+  return result;
+}
+
+async function createNotification(recipientId,payload) {
+  if(!recipientId || recipientId===uid)return;
+  await addDoc(notificationsCollection(),{...payload,recipientId,senderId:uid,senderName:myName,createdAt:serverTimestamp(),read:false});
+  // Le centre Firestore reste fonctionnel même si le push est temporairement indisponible.
+  try { await sendPushToMember(recipientId,payload); }
+  catch(error) { console.warn("Notification interne enregistrée, push non envoyé :",error); }
+}
+async function notifyMembers(payload) {
+  const targets=people.filter(p=>p.id!==uid);
+  await Promise.all(targets.map(p=>createNotification(p.id,payload).catch(e=>console.warn("Notification non envoyée",e))));
+}
+function renderNotifications() {
+  const list=$("notificationList"),badge=$("notificationBadge");
+  if(!list||!badge)return;
+  list.innerHTML="";
+  const unread=notifications.filter(n=>!n.read).length;
+  badge.textContent=unread>9?"9+":String(unread);badge.hidden=unread===0;
+  if(!notifications.length){list.append(safeText("p","empty","Aucune notification pour le moment."));return;}
+  notifications.slice(0,30).forEach(n=>{
+    const item=document.createElement("button");item.type="button";item.className=`notification-item${n.read?" read":""}`;
+    item.append(safeText("strong","",n.title||"Notification"),safeText("span","",n.message||""));
+    if(!n.read)item.addEventListener("click",()=>updateDoc(doc(db,"groups",GROUP_ID,"notifications",n.id),{read:true}).catch(console.error));
+    list.append(item);
+  });
+}
+function watchNotifications() {
+  notificationUnsubscribe?.();
+  const q=query(notificationsCollection(),where("recipientId","==",uid));
+  notificationUnsubscribe=onSnapshot(q,snapshot=>{
+    notifications=snapshot.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>(b.createdAt?.toMillis?.()||0)-(a.createdAt?.toMillis?.()||0));
+    renderNotifications();
+  },error=>console.error("Notifications",error));
+}
+
+async function refreshPushButton() {
+  const button=$("enableNotifications"), status=$("pushStatus");
+  try {
+    const OneSignal = await initializeOneSignal();
+    pushEnabled = !!OneSignal.User.PushSubscription.optedIn;
+    button.textContent = pushEnabled ? "Désactiver les notifications push" : "Activer les notifications push";
+    status.textContent = pushEnabled ? "Notifications push activées sur cet appareil ✓" : "Active les notifications pour recevoir les nouveautés même lorsque Copotins est fermé.";
+  } catch (error) {
+    pushEnabled = false;
+    button.textContent = "Activer les notifications push";
+    status.textContent = "Initialisation push impossible. Vérifie la configuration OneSignal et le service worker.";
+    console.error(error);
+  }
+}
+
+async function disablePushNotifications() {
+  const status=$("pushStatus");
+  try {
+    const OneSignal = await initializeOneSignal();
+    await OneSignal.User.PushSubscription.optOut();
+    pushEnabled=false;
+    $("enableNotifications").textContent="Activer les notifications push";
+    status.textContent="Notifications push désactivées sur cet appareil.";
+  } catch(error) {
+    console.error("Désactivation push",error);
+    status.textContent="Impossible de désactiver les notifications.";
+  }
+}
+
+async function enablePushNotifications() {
+  const button=$("enableNotifications"), status=$("pushStatus");
+  try {
+    if (!window.isSecureContext) { status.textContent="Les notifications push nécessitent HTTPS."; return; }
+    if (!("Notification" in window) || !("serviceWorker" in navigator)) { status.textContent="Ce navigateur ne prend pas en charge les notifications push."; return; }
+    if (Notification.permission === "denied") { status.textContent="Les notifications sont bloquées dans les réglages du navigateur. Autorise-les pour Copotins."; return; }
+    button.disabled=true;
+    const OneSignal = await initializeOneSignal();
+    // La demande de permission est déclenchée par le clic explicite de l'utilisateur.
+    await OneSignal.Notifications.requestPermission();
+    if (Notification.permission !== "granted") { status.textContent="Autorisation non accordée."; return; }
+    await OneSignal.User.PushSubscription.optIn();
+    pushEnabled=true;
+    button.textContent="Désactiver les notifications push";
+    status.textContent="Notifications push activées sur cet appareil ✓";
+  } catch(error) {
+    console.error("Activation push",error);
+    status.textContent="Activation impossible : "+(error.message||"vérifie la configuration OneSignal.");
+  } finally { button.disabled=false; }
+}
+function setupNotifications() {
+  const toggle=$("notificationButton"),panel=$("notificationPanel"),permission=$("enableNotifications");
+  toggle.addEventListener("click",()=>{panel.classList.toggle("hidden");});
+  permission.addEventListener("click",async()=>{
+    if(pushEnabled){await disablePushNotifications();return;}
+    await enablePushNotifications();
+  });
+}
+
 function setupInstallButton() {
   const button=$("installButton");
   window.addEventListener("beforeinstallprompt",event=>{
@@ -336,21 +530,31 @@ function watchEvents(){
   },error=>{console.error(error);$("eventsList").textContent="Impossible de charger les événements. Vérifie les règles Firestore.";});
 }
 setupInstallButton();
+setupNotifications();
 
 function render(){renderCalendar();renderGroup();}
 $("prevMonth").addEventListener("click",()=>{const d=new Date(currentMonth.getFullYear(),currentMonth.getMonth()-1,1);if(d>=FIRST_MONTH){currentMonth=d;renderCalendar();}});
 $("nextMonth").addEventListener("click",()=>{const d=new Date(currentMonth.getFullYear(),currentMonth.getMonth()+1,1);if(d<=LAST_MONTH){currentMonth=d;renderCalendar();}});
 
-$("logoutButton").addEventListener("click",async()=>{try{await signOut(auth);window.location.replace("login.html");}catch(e){setMessage("Déconnexion impossible.",true);console.error(e);}});
+$("logoutButton").addEventListener("click",async()=>{try{if(oneSignalInstance)await oneSignalInstance.logout();await signOut(auth);window.location.replace("login.html");}catch(e){setMessage("Déconnexion impossible.",true);console.error(e);}});
 
-onAuthStateChanged(auth, async user=>{
+onAuthStateChanged(auth, user=>{
   if(!user){window.location.replace("login.html");return;}
   uid=user.uid;
+  // Le chargement de OneSignal ne bloque jamais l'ouverture de l'application.
+  initializeOneSignal().then(async OneSignal=>{
+    await OneSignal.login(uid);
+    await refreshPushButton();
+  }).catch(error=>{
+    $("pushStatus").textContent="Le service push n'est pas encore initialisé. Les notifications internes restent disponibles.";
+    console.error(error);
+  });
   // Le prénom est récupéré automatiquement depuis le compte Firebase connecté.
   myName=(user.displayName || user.email?.split("@")[0] || "Membre").trim().slice(0,24);
   $("currentUserName").textContent=myName;
   setMessage("Connecté en tant que " + myName + ".");
   watchEvents();
+  watchNotifications();
   onSnapshot(collection(db,"groups",GROUP_ID,"members"),snapshot=>{
     people=snapshot.docs.map(d=>({id:d.id,...d.data()}));
     const me=people.find(p=>p.id===uid);
