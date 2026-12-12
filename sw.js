@@ -1,8 +1,8 @@
 /* Service worker PWA Copotins + SDK OneSignal pour les notifications Web Push. */
 importScripts("https://cdn.onesignal.com/sdks/web/v16/OneSignalSDK.sw.js");
 
-const CACHE_NAME = "copotins-shell-v4";
-const APP_SHELL = ["./", "./login.html", "./index.html", "./style.css", "./favicon.png", "./logo-copotins.png", "./manifest.webmanifest"];
+const CACHE_NAME = "copotins-shell-v5";
+const APP_SHELL = ["./", "./login.html", "./index.html", "./style.css", "./collaboration.js", "./favicon.png", "./logo-copotins.png", "./manifest.webmanifest"];
 self.addEventListener("install", event => {
   event.waitUntil(caches.open(CACHE_NAME).then(cache => cache.addAll(APP_SHELL)));
   self.skipWaiting();

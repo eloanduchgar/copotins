@@ -82,3 +82,57 @@ CONFIGURATION ONESIGNAL / GITHUB PAGES
 - Ne pas enregistrer un deuxième service worker avec le même scope /copotins/. OneSignal s'occupe de l'inscription.
 - Après publication, ouvrir Copotins depuis son adresse HTTPS, se connecter, puis activer les notifications dans le panneau.
 - Sur iPhone/iPad, ouvrir l'app installée depuis l'écran d'accueil, puis activer les notifications.
+
+
+NOUVEAUTÉS SOCIALES — VERSION PSEUDOS ET AMIS
+--------------------------------------------------
+- Chaque membre peut réserver un @pseudo unique (3 à 20 caractères : a-z, chiffres, point et tiret bas).
+- Le pseudo est enregistré dans groups/copotins/usernames/{pseudo} et associé au compte Firebase UID.
+- Recherche d'un ami par @pseudo et envoi de demande.
+- Acceptation/refus des demandes et liste d'amis.
+- Invitation à activer les notifications affichée sur l'accueil si elles ne sont pas activées ; « Plus tard » masque la proposition pour la session en cours.
+- Le nom existant du profil et les disponibilités sont conservés.
+
+MISE À JOUR IMPORTANTE
+1. Publier tous les fichiers du dossier copotins sur GitHub Pages.
+2. Mettre à jour les règles Firestore avec le fichier firestore.rules fourni.
+3. Ne pas supprimer les collections existantes.
+4. À la première ouverture, chaque membre choisit son @pseudo. Le pseudo est unique et les collisions sont refusées.
+5. Tester avec deux comptes distincts : réserver les pseudos, rechercher l'autre, envoyer puis accepter une demande.
+
+Les groupes privés, événements ciblés et conversations de groupe ne sont pas encore inclus dans cette étape : ils nécessitent des règles d'accès dédiées et seront ajoutés dans une étape suivante pour éviter d'exposer les conversations ou événements privés.
+
+
+NOUVEAUTÉS — GROUPES PRIVÉS, ÉVÉNEMENTS CIBLÉS ET DISCUSSIONS
+----------------------------------------------------------------
+- Création de groupes privés depuis la section « Groupes privés & discussions ».
+- Sélection des amis à inviter ; le créateur est automatiquement membre.
+- Liste des groupes dont le compte connecté est membre.
+- Discussion de groupe en temps réel via Firestore onSnapshot.
+- Messages limités à 1 000 caractères ; affichage différencié des messages envoyés.
+- Création d'événements pour « Tout le monde » ou pour un groupe privé.
+- Les événements privés, leurs réponses et leurs albums photos sont stockés sous le document du groupe privé.
+- Les règles Firestore contrôlent la lecture et l'écriture des métadonnées, messages, événements, réponses et photos selon l'appartenance au groupe.
+- Les événements publics et leurs chemins Firestore existants sont conservés.
+- Le cache PWA est renouvelé (copotins-shell-v5).
+
+MISE À JOUR
+1. Publier le contenu complet du dossier copotins sur GitHub Pages.
+2. Remplacer les règles Firestore par le fichier firestore.rules de cette archive.
+3. Ne pas effacer les collections Firestore existantes.
+4. Tester avec au moins deux comptes déjà amis : créer un groupe, sélectionner l'ami, envoyer des messages et vérifier que le groupe apparaît chez les deux membres.
+5. Créer un événement public puis un événement privé ciblé ; vérifier que l'événement privé n'apparaît qu'aux membres du groupe.
+6. Tester réponses et photos sur un événement privé.
+
+LIMITES DE CETTE VERSION
+- Les messages sont synchronisés en temps réel dans l'application, mais les notifications push OneSignal pour chaque nouveau message ne sont pas encore raccordées.
+- La gestion avancée des invitations (accepter/refuser avant d'être ajouté au groupe), le départ d'un groupe, l'exclusion de membres et les rôles d'administration ne sont pas inclus.
+- Pour cette première version, seuls les amis déjà acceptés peuvent être sélectionnés dans le formulaire ; l'accès effectif est limité aux UID enregistrés dans memberIds.
+- Les messages et les photos consomment les quotas Firestore ; les photos restent soumises à la limite du document Firestore.
+
+CALENDRIER
+- Le clic sur une date alterne entre Disponible et Non disponible.
+- Les changements sont affichés immédiatement, les écritures Firestore sont sérialisées pour éviter qu'un clic rapide écrase une modification précédente, et l'état local est conservé pendant l'enregistrement.
+- Les boutons de date exposent aussi leur statut aux technologies d'assistance.
+
+IMPORTANT : cette archive contient le code du Worker, mais n'installe pas elle-même le secret ni le déclencheur dans ton compte Cloudflare. La synchronisation horaire ne fonctionnera qu'après configuration des étapes ci-dessus.

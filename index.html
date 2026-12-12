@@ -41,6 +41,25 @@
       </article>
     </section>
 
+    <section class="panel social-panel" id="socialSection">
+      <div class="section-heading"><div><p class="eyebrow">TON PROFIL</p><h2>Identité Copotins</h2></div></div>
+      <p class="muted">Ton pseudo unique permet à tes amis de te retrouver.</p>
+      <div id="usernameSetup" class="username-setup hidden">
+        <label class="field">Choisis ton @pseudo<input id="usernameInput" maxlength="20" autocomplete="off" placeholder="ex. eloan.duchgar"></label>
+        <button id="saveUsernameButton" class="button primary" type="button">Enregistrer mon pseudo</button>
+        <p id="usernameStatus" class="hint" role="status">3 à 20 caractères : lettres, chiffres, points et tirets bas.</p>
+      </div>
+      <p class="username-current">Ton pseudo : <strong id="socialCurrentUsername">À définir</strong></p>
+      <div class="social-friends">
+        <h3>Ajouter un ami</h3>
+        <div class="friend-search"><input id="friendSearchInput" maxlength="21" placeholder="Rechercher un @pseudo"><button id="sendFriendRequest" class="button primary" type="button">Ajouter</button></div>
+        <p id="friendSearchStatus" class="hint" role="status"></p>
+        <h3>Demandes reçues</h3><div id="incomingRequests" class="social-list"><p class="empty">Chargement…</p></div>
+        <h3>Demandes envoyées</h3><div id="outgoingRequests" class="social-list"><p class="empty">Chargement…</p></div>
+        <h3>Mes amis</h3><div id="friendsList" class="social-list"><p class="empty">Chargement…</p></div>
+      </div>
+    </section>
+
     <section class="panel calendar-panel">
       <div class="section-heading">
         <div>
@@ -78,6 +97,33 @@
     </section>
 
 
+
+
+    <section class="panel private-groups-panel" id="privateGroupsSection">
+      <div class="section-heading">
+        <div><p class="eyebrow">ENTRE COPOTINS</p><h2>Groupes privés & discussions</h2></div>
+      </div>
+      <p class="muted">Crée un groupe avec tes amis pour discuter en privé et organiser des surprises.</p>
+      <form id="privateGroupForm" class="event-form">
+        <label class="field">Nom du groupe<input id="privateGroupName" maxlength="40" required placeholder="Ex. Surprise anniversaire"></label>
+        <div class="field"><strong>Inviter des amis</strong><div id="privateGroupFriendChoices" class="social-list"><p class="empty">Chargement des amis…</p></div></div>
+        <button class="button primary" type="submit">Créer le groupe privé</button>
+        <p id="privateGroupStatus" class="hint" role="status"></p>
+      </form>
+      <div class="private-groups-layout">
+        <div><h3>Mes groupes</h3><div id="privateGroupsList" class="social-list"><p class="empty">Chargement…</p></div></div>
+        <div class="private-chat">
+          <h3 id="privateChatTitle">Discussion</h3>
+          <div id="privateChatMessages" class="private-chat-messages"><p class="empty">Sélectionne un groupe pour ouvrir sa discussion.</p></div>
+          <form id="privateChatForm" class="private-chat-form">
+            <input id="privateChatInput" maxlength="1000" placeholder="Écrire un message…" autocomplete="off" disabled>
+            <button class="button primary" type="submit" disabled>Envoyer</button>
+          </form>
+          <p id="privateChatStatus" class="hint" role="status"></p>
+        </div>
+      </div>
+    </section>
+
     <section class="panel events-panel" id="eventsSection">
       <div class="section-heading">
         <div><p class="eyebrow">ON ORGANISE QUOI ?</p><h2>Événements</h2></div>
@@ -90,6 +136,7 @@
           <label class="field">Heure<input id="eventTime" type="time"></label>
           <label class="field">Lieu<input id="eventPlace" maxlength="100" placeholder="Ex. Narbonne-Plage"></label>
         </div>
+        <label class="field">Publier pour<select id="eventAudience"><option value="public">Tout le monde</option></select></label>
         <label class="field">Description<textarea id="eventDescription" maxlength="500" rows="2" placeholder="Quelques détails pour les copotins…"></textarea></label>
         <div class="form-actions"><button type="button" id="cancelEvent" class="button secondary">Annuler</button><button type="submit" class="button primary">Publier l’événement</button></div>
         <p id="eventFormMessage" class="hint" role="status"></p>
