@@ -20,7 +20,7 @@ function renderFriendChoices(){
  friends.forEach(f=>{
   const label=document.createElement("label");label.className="private-friend-choice";
   const cb=document.createElement("input");cb.type="checkbox";cb.value=f.uid;
-  const span=document.createElement("span");span.textContent=`${f.name} · @${f.username}`;
+  const span=document.createElement("span");span.textContent=`@${f.username || "pseudo à définir"}`;
   label.append(cb,span);el.append(label);
  });
 }
@@ -51,7 +51,7 @@ function selectGroup(g){
   snap.docs.forEach(ds=>{
    const m=ds.data(), bubble=document.createElement("div");
    bubble.className="chat-message"+(m.senderUid===me?" mine":"");
-   const author=document.createElement("strong");author.textContent=m.senderUid===me?"Toi":(m.senderName||"Membre");
+   const author=document.createElement("strong");author.textContent=m.senderUid===me?"Toi":`@${m.senderUsername||"pseudo à définir"}`;
    const body=document.createElement("p");body.textContent=m.text||"";
    const time=document.createElement("small");time.textContent=m.createdAt?.toDate?m.createdAt.toDate().toLocaleString("fr-FR"):"";
    bubble.append(author,body,time);el.append(bubble);
@@ -75,7 +75,7 @@ async function sendMessage(e){
  e.preventDefault();if(!selectedGroup)return;
  const input=$("privateChatInput"),text=input.value.trim();if(!text)return;
  try{
-  await addDoc(c("privateGroups",selectedGroup,"messages"),{senderUid:me,senderName:myName,text,createdAt:serverTimestamp()});
+  await addDoc(c("privateGroups",selectedGroup,"messages"),{senderUid:me,senderUsername:myUsername,text,createdAt:serverTimestamp()});
   input.value="";status("privateChatStatus","");
  }catch(e){console.error(e);status("privateChatStatus","Envoi impossible. Vérifie les règles d'accès.");}
 }
@@ -107,7 +107,7 @@ export function initializePrivateGroups(user,name,username,onPrivateEvents){
   for(const fs of snap.docs){
    const f=fs.data(),friendUid=f.participants.find(x=>x!==me);
    const member=await getDoc(d("members",friendUid));
-   if(member.exists())next.push({uid:friendUid,name:member.data().name||"Membre",username:member.data().username||""});
+   if(member.exists())if(member.data().username)next.push({uid:friendUid,username:member.data().username});
   }
   friends=next;renderFriendChoices();
  }));

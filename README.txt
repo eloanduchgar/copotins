@@ -136,3 +136,6 @@ CALENDRIER
 - Les boutons de date exposent aussi leur statut aux technologies d'assistance.
 
 IMPORTANT : cette archive contient le code du Worker, mais n'installe pas elle-même le secret ni le déclencheur dans ton compte Cloudflare. La synchronisation horaire ne fonctionnera qu'après configuration des étapes ci-dessus.
+
+
+V6 - Navigation par onglets Chat / Calendrier / Événements / Amis. Les listes affichent uniquement les pseudos. Un pseudo est obligatoire avant accès à l’application. Les sélecteurs de membres affichent les amis déjà acceptés.

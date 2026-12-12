@@ -28,7 +28,7 @@
       <h1>On se voit<br><span>quand ?</span></h1>
       <p class="subtitle">Chacun indique ses disponibilités. Copotins trouve les dates où tout le monde est libre.</p>
     </section>
-<section class="summary-grid">
+<section class="summary-grid tab-content" data-tab="calendar">
       <article class="stat panel">
         <span class="stat-label">MEMBRES DU GROUPE</span>
         <strong id="memberCount">—</strong>
@@ -41,7 +41,15 @@
       </article>
     </section>
 
-    <section class="panel social-panel" id="socialSection">
+
+    <nav class="main-tabs" aria-label="Navigation principale">
+      <button type="button" class="main-tab active" data-tab-target="chat">Chat</button>
+      <button type="button" class="main-tab" data-tab-target="calendar">Calendrier</button>
+      <button type="button" class="main-tab" data-tab-target="events">Événements</button>
+      <button type="button" class="main-tab" data-tab-target="friends">Amis</button>
+    </nav>
+
+    <section class="panel social-panel tab-content" data-tab="friends" id="socialSection">
       <div class="section-heading"><div><p class="eyebrow">TON PROFIL</p><h2>Identité Copotins</h2></div></div>
       <p class="muted">Ton pseudo unique permet à tes amis de te retrouver.</p>
       <div id="usernameSetup" class="username-setup hidden">
@@ -60,7 +68,7 @@
       </div>
     </section>
 
-    <section class="panel calendar-panel">
+    <section class="panel calendar-panel tab-content" data-tab="calendar">
       <div class="section-heading">
         <div>
           <p class="eyebrow">TES DISPONIBILITÉS</p>
@@ -84,7 +92,7 @@
       <p id="saveStatus" class="hint" role="status">Connecte-toi avec ton prénom pour commencer.</p>
     </section>
 
-    <section class="panel common-panel">
+    <section class="panel common-panel tab-content" data-tab="calendar">
       <div class="section-heading">
         <div>
           <p class="eyebrow">LE MEILLEUR MOMENT</p>
@@ -99,7 +107,7 @@
 
 
 
-    <section class="panel private-groups-panel" id="privateGroupsSection">
+    <section class="panel private-groups-panel tab-content active" data-tab="chat" id="privateGroupsSection">
       <div class="section-heading">
         <div><p class="eyebrow">ENTRE COPOTINS</p><h2>Groupes privés & discussions</h2></div>
       </div>
@@ -124,7 +132,7 @@
       </div>
     </section>
 
-    <section class="panel events-panel" id="eventsSection">
+    <section class="panel events-panel tab-content" data-tab="events" id="eventsSection">
       <div class="section-heading">
         <div><p class="eyebrow">ON ORGANISE QUOI ?</p><h2>Événements</h2></div>
         <button id="showEventForm" class="button primary">＋ Créer un événement</button>
@@ -144,7 +152,7 @@
       <div id="eventsList" class="events-list"><p class="empty">Les événements créés apparaîtront ici.</p></div>
     </section>
 
-    <section class="panel members-panel">
+    <section class="panel members-panel tab-content" data-tab="friends">
       <div class="section-heading">
         <div><p class="eyebrow">LE GROUPE</p><h2>Les copotins</h2></div>
       </div>

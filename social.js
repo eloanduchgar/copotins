@@ -15,7 +15,7 @@ const show = (id, value) => { const el=$(id); if(el) el.textContent=value; };
 
 function stopAll(){ stopFns.forEach(fn=>fn()); stopFns=[]; }
 function row(text, cls="social-row"){ const el=document.createElement("div");el.className=cls;el.textContent=text;return el; }
-function userLabel(data){ return `${data.name || "Membre"} · @${data.username || "sans-pseudo"}`; }
+function userLabel(data){ return `@${data.username || "pseudo à définir"}`; }
 
 async function reserveUsername(username){
   const usernameRef=ref(["usernames", username]);
@@ -50,7 +50,7 @@ function renderRequests(id,docs,incoming){
   if(!docs.length){el.append(row(incoming?"Aucune demande reçue.":"Aucune demande en attente."));return;}
   docs.forEach(d=>{
     const x=d.data(); const line=document.createElement("div");line.className="social-row social-row-actions";
-    const label=document.createElement("span");label.textContent=`${x.senderName||"Membre"} · @${x.senderUsername||"?"}`;
+    const label=document.createElement("span");label.textContent=`@${x.senderUsername||"pseudo à définir"}`;
     line.append(label);
     if(incoming){
       const accept=document.createElement("button");accept.className="button primary";accept.textContent="Accepter";accept.addEventListener("click",()=>acceptRequest(d.id,x).catch(e=>alert(e.message)));
@@ -63,7 +63,7 @@ function renderRequests(id,docs,incoming){
 function renderFriends(docs){
   const el=$("friendsList"); if(!el)return;el.innerHTML="";
   if(!docs.length){el.append(row("Tu n'as pas encore d'amis sur Copotins."));return;}
-  docs.forEach(d=>{const x=d.data();const friendId=x.participants.find(id=>id!==me);const name=x.names?.[friendId]||"Copotin";const username=x.usernames?.[friendId]||"";el.append(row(`${name} · @${username}`));});
+  docs.forEach(d=>{const x=d.data();const friendId=x.participants.find(id=>id!==me);const username=x.usernames?.[friendId]||"pseudo à définir";el.append(row(`@${username}`));});
 }
 
 async function acceptRequest(requestId,data){
@@ -106,7 +106,7 @@ async function searchAndSend(){
     if(old.exists() && old.data().status==="declined" && old.data().senderUid===me) await deleteDoc(requestRef);
     await setDoc(requestRef,{
       senderUid:me,recipientUid:targetUid,status:"pending",
-      senderName:window.copotinsProfile?.name||"Membre",
+      senderName:currentUsername,
       senderUsername:currentUsername,
       recipientName:target.name||"Membre",recipientUsername:target.username||"",
       createdAt:serverTimestamp(),updatedAt:serverTimestamp()
@@ -121,8 +121,10 @@ export async function initializeSocial(user, displayName){
   const memberSnap=await getDoc(ref(["members",me]));
   const saved=memberSnap.data()?.usernameLower || memberSnap.data()?.username || "";
   currentUsername=saved;
-  if(saved){show("socialCurrentUsername",`@${saved}`);$("usernameInput").value=saved;}
+  if(saved){show("socialCurrentUsername",`@${saved}`);$("usernameInput").value=saved;window.copotinsProfile={username:saved};}
   else{
+    document.body.classList.add("username-required");
+    $("usernameSetup").classList.add("username-gate");
     const suggested=cleanUsername(displayName.normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/[^a-zA-Z0-9._]/g,".").replace(/\.+/g,".").replace(/^\.|\.$/g,"").slice(0,20));
     $("usernameInput").value=validUsername(suggested)?suggested:"copotin";
     $("usernameSetup").classList.remove("hidden");
@@ -131,9 +133,10 @@ export async function initializeSocial(user, displayName){
     const value=cleanUsername($("usernameInput").value);
     const status=$("usernameStatus");
     if(!validUsername(value)){status.textContent="3 à 20 caractères : lettres minuscules, chiffres, points et tirets bas.";return;}
-    try{await reserveUsername(value);status.textContent="Pseudo enregistré ✓";$("usernameSetup").classList.add("hidden");}
+    try{await reserveUsername(value);status.textContent="Pseudo enregistré ✓";$("usernameSetup").classList.add("hidden");$("usernameSetup").classList.remove("username-gate");document.body.classList.remove("username-required");window.copotinsProfile={username:value};document.dispatchEvent(new CustomEvent("copotins-username-ready",{detail:{username:value}}));}
     catch(e){status.textContent=e.message||"Impossible d'enregistrer ce pseudo.";}
   };
   $("sendFriendRequest").onclick=searchAndSend;
   watchSocial();
+  if(!saved) await new Promise(resolve=>document.addEventListener("copotins-username-ready",resolve,{once:true}));
 }

@@ -136,7 +136,7 @@ function renderGroup() {
   const membersRoot=$("members");membersRoot.innerHTML="";
   if(!count){const p=document.createElement("p");p.className="empty";p.textContent="Aucun membre pour le moment.";membersRoot.append(p);}
   people.slice().sort((a,b)=>(a.name||"").localeCompare(b.name||"","fr")).forEach(p=>{
-    const tag=document.createElement("span");tag.className="member";tag.textContent=(p.name||"Membre")+(p.username?` · @${p.username}`:"")+(p.id===uid?" · toi":"");membersRoot.append(tag);
+    const tag=document.createElement("span");tag.className="member";tag.textContent=(p.username?`@${p.username}`:"@pseudo-à-définir")+(p.id===uid?" · toi":"");membersRoot.append(tag);
   });
 }
 
@@ -164,12 +164,13 @@ function responseLabel(status) {
 }
 async function answerEvent(eventId,status) {
   try {
-    const currentEvent=events.find(e=>e.id===eventId);\n    await setDoc(eventSubdoc(eventId,currentEvent,"responses",uid),{
-      uid, name:myName, status, updatedAt:serverTimestamp()
+    const currentEvent=events.find(e=>e.id===eventId);
+    await setDoc(eventSubdoc(eventId,currentEvent,"responses",uid),{
+      uid, username:window.copotinsProfile?.username||"", status, updatedAt:serverTimestamp()
     });
     const event=events.find(e=>e.id===eventId);
     if(event?.createdBy && event.createdBy!==uid){
-      await createNotification(event.createdBy,{title:"Nouvelle réponse",message:`${myName} a répondu « ${responseLabel(status)} » à ${event.title||"un événement"}.`,type:"response",eventId});
+      await createNotification(event.createdBy,{title:"Nouvelle réponse",message:`@${window.copotinsProfile?.username||"un membre"} a répondu « ${responseLabel(status)} » à ${event.title||"un événement"}.`,type:"response",eventId});
     }
   } catch(error) {
     console.error(error);
@@ -178,7 +179,8 @@ async function answerEvent(eventId,status) {
 }
 function subscribeEventResponses(eventId, card) {
   const responseBox=card.querySelector(".event-responses");
-  const currentEvent=events.find(e=>e.id===eventId);\n  const responseQuery=eventSubcollection(eventId,currentEvent,"responses");
+  const currentEvent=events.find(e=>e.id===eventId);
+  const responseQuery=eventSubcollection(eventId,currentEvent,"responses");
   const unsub=onSnapshot(responseQuery,snapshot=>{
     const rows=snapshot.docs.map(d=>d.data());
     responseBox.innerHTML="";
@@ -190,7 +192,7 @@ function subscribeEventResponses(eventId, card) {
     if(rows.length){
       const names=safeText("p","response-names",
         rows.sort((a,b)=>(a.name||"").localeCompare(b.name||"","fr"))
-          .map(r=>`${r.name||"Membre"} : ${responseLabel(r.status)}`).join("  •  "));
+          .map(r=>`@${people.find(p=>p.id===r.uid)?.username||"pseudo-à-définir"} : ${responseLabel(r.status)}`).join("  •  "));
       responseBox.append(names);
     }
   },error=>console.error("Réponses événement",error));
@@ -257,12 +259,12 @@ async function createEvent(event) {
       title, date, time:$("eventTime").value,
       place:$("eventPlace").value.trim(),
       description:$("eventDescription").value.trim(),
-      createdBy:uid, createdByName:myName, createdAt:serverTimestamp()
+      createdBy:uid, createdByUsername:window.copotinsProfile?.username||"", createdAt:serverTimestamp()
     };
     let createdEvent;
     if(audience==="public"){
       createdEvent=await addDoc(eventsCollection(),eventData);
-      await notifyMembers({title:"Nouvel événement", message:`${myName} a créé « ${title} ».`, type:"event", eventId:createdEvent.id});
+      await notifyMembers({title:"Nouvel événement", message:`@${window.copotinsProfile?.username||"un membre"} a créé « ${title} ».`, type:"event", eventId:createdEvent.id});
     } else {
       eventData.groupId=audience;
       createdEvent=await addDoc(getPrivateEventCollection(audience),eventData);
@@ -330,15 +332,16 @@ async function uploadEventPhotos(eventId, files, album) {
   for(const file of allowed){
     try{
       const dataUrl=await compressPhoto(file);
-      const uploadedPhoto = const currentEvent=events.find(e=>e.id===eventId);\n      await addDoc(eventSubcollection(eventId,currentEvent,"photos"),{
+      const currentEvent=events.find(e=>e.id===eventId);
+      const uploadedPhoto = await addDoc(eventSubcollection(eventId,currentEvent,"photos"),{
         name:file.name.slice(0,100),
         dataUrl,
         uploadedBy:uid,
-        uploadedByName:myName,
+        uploadedByUsername:window.copotinsProfile?.username||"",
         createdAt:serverTimestamp()
       });
       const event=events.find(e=>e.id===eventId);
-      await notifyMembers({title:"Nouvelle photo",message:`${myName} a ajouté une photo à « ${event?.title||"un événement"} ».`,type:"photo",eventId,photoId:uploadedPhoto.id});
+      await notifyMembers({title:"Nouvelle photo",message:`@${window.copotinsProfile?.username||"un membre"} a ajouté une photo à « ${event?.title||"un événement"} ».`,type:"photo",eventId,photoId:uploadedPhoto.id});
     }catch(error){
       console.error(error);
       setMessage(error.message || "Une photo n’a pas pu être ajoutée.",true);
@@ -367,7 +370,8 @@ async function downloadAlbum(eventId,eventTitle) {
   const status=$("saveStatus");
   try {
     status.textContent="Préparation du ZIP…";
-    const currentEvent=events.find(e=>e.id===eventId);\n    const snap=await getDocs(eventSubcollection(eventId,currentEvent,"photos"));
+    const currentEvent=events.find(e=>e.id===eventId);
+    const snap=await getDocs(eventSubcollection(eventId,currentEvent,"photos"));
     if(snap.empty){status.textContent="Cet album ne contient aucune photo.";return;}
     const JSZip=(await import("https://cdn.jsdelivr.net/npm/jszip@3.10.1/+esm")).default;
     const zip=new JSZip();
@@ -381,11 +385,13 @@ async function downloadAlbum(eventId,eventTitle) {
 }
 async function deletePhoto(eventId,photoId) {
   if(!confirm("Supprimer définitivement cette photo de l’album ?"))return;
-  try { const currentEvent=events.find(e=>e.id===eventId);\n  await deleteDoc(eventSubdoc(eventId,currentEvent,"photos",photoId));setMessage("Photo supprimée ✓"); }
+  try { const currentEvent=events.find(e=>e.id===eventId);
+  await deleteDoc(eventSubdoc(eventId,currentEvent,"photos",photoId));setMessage("Photo supprimée ✓"); }
   catch(error){console.error(error);setMessage("Suppression impossible : seul·e l’auteur·e de la photo peut la supprimer.",true);}
 }
 function subscribeEventPhotos(eventId,gallery,eventTitle) {
-  const currentEvent=events.find(e=>e.id===eventId);\n  onSnapshot(eventSubcollection(eventId,currentEvent,"photos"),snapshot=>{
+  const currentEvent=events.find(e=>e.id===eventId);
+  onSnapshot(eventSubcollection(eventId,currentEvent,"photos"),snapshot=>{
     gallery.innerHTML="";
     const albumTools=document.createElement("div");albumTools.className="album-tools";
     const zipButton=safeText("button","button secondary zip-button","↓ Télécharger tout l’album (.zip)");zipButton.type="button";zipButton.disabled=snapshot.empty;
@@ -396,7 +402,7 @@ function subscribeEventPhotos(eventId,gallery,eventTitle) {
       const photo=photoDoc.data();
       const figure=document.createElement("figure");figure.className="photo-item";
       const img=document.createElement("img");img.src=photo.dataUrl;img.alt=photo.name||"Photo de l’événement";img.loading="lazy";
-      const caption=safeText("figcaption","",`Par ${photo.uploadedByName||"un copotin"}`);
+      const caption=safeText("figcaption","",`Par @${photo.uploadedByUsername||"pseudo à définir"}`);
       const tools=document.createElement("div");tools.className="photo-tools";
       const download=safeText("button","photo-action","↓ Télécharger");download.type="button";download.addEventListener("click",()=>downloadPhoto(photo));tools.append(download);
       if(photo.uploadedBy===uid){const remove=safeText("button","photo-action danger","Supprimer");remove.type="button";remove.addEventListener("click",()=>deletePhoto(eventId,photoDoc.id));tools.append(remove);}
@@ -456,7 +462,7 @@ async function sendPushToMember(recipientId, payload) {
 
 async function createNotification(recipientId,payload) {
   if(!recipientId || recipientId===uid)return;
-  await addDoc(notificationsCollection(),{...payload,recipientId,senderId:uid,senderName:myName,createdAt:serverTimestamp(),read:false});
+  await addDoc(notificationsCollection(),{...payload,recipientId,senderId:uid,senderUsername:window.copotinsProfile?.username||"",createdAt:serverTimestamp(),read:false});
   // Le centre Firestore reste fonctionnel même si le push est temporairement indisponible.
   try { await sendPushToMember(recipientId,payload); }
   catch(error) { console.warn("Notification interne enregistrée, push non envoyé :",error); }
@@ -594,6 +600,14 @@ $("nextMonth").addEventListener("click",()=>{const d=new Date(currentMonth.getFu
 
 $("logoutButton").addEventListener("click",async()=>{try{if(oneSignalInstance)await oneSignalInstance.logout();await signOut(auth);window.location.replace("login.html");}catch(e){setMessage("Déconnexion impossible.",true);console.error(e);}});
 
+
+// Navigation entre les quatre espaces principaux.
+document.querySelectorAll("[data-tab-target]").forEach(button=>button.addEventListener("click",()=>{
+  const target=button.dataset.tabTarget;
+  document.querySelectorAll(".main-tab").forEach(x=>x.classList.toggle("active",x===button));
+  document.querySelectorAll(".tab-content").forEach(panel=>panel.classList.toggle("active",panel.dataset.tab===target));
+}));
+
 onAuthStateChanged(auth, user=>{
   if(!user){window.location.replace("login.html");return;}
   uid=user.uid;
@@ -605,17 +619,22 @@ onAuthStateChanged(auth, user=>{
     $("pushStatus").textContent="Le service push n'est pas encore initialisé. Les notifications internes restent disponibles.";
     console.error(error);
   });
-  // Le prénom est récupéré automatiquement depuis le compte Firebase connecté.
+  // Le nom interne reste privé ; l’interface affiche uniquement le pseudo.
   myName=(user.displayName || user.email?.split("@")[0] || "Membre").trim().slice(0,24);
-  window.copotinsProfile = { name: myName };
-  initializeSocial(user, myName).catch(error=>console.error("Profil social",error));
-  $("currentUserName").textContent=myName;
-  setMessage("Connecté en tant que " + myName + ".");
-  watchEvents();
-  watchNotifications();
+  initializeSocial(user, myName).then(()=>{
+    const username=window.copotinsProfile?.username||"";
+    $("currentUserName").textContent=username?`@${username}`:"";
+    setMessage(username?`Connecté en tant que @${username}.`:"Connecté.");
+    watchEvents();
+    watchNotifications();
+    if(!window.copotinsGroupsInitialized && people.length){
+      window.copotinsGroupsInitialized=true;
+      initializePrivateGroups(user,myName,username,privateEvents=>{window.copotinsPrivateEvents=privateEvents;events=[...publicEvents,...privateEvents];renderEvents();});
+    }
+  }).catch(error=>console.error("Profil social",error));
   onSnapshot(collection(db,"groups",GROUP_ID,"members"),snapshot=>{
     people=snapshot.docs.map(d=>({id:d.id,...d.data()}));
-    if(!window.copotinsGroupsInitialized){
+    if(!window.copotinsGroupsInitialized && window.copotinsProfile?.username){
       window.copotinsGroupsInitialized=true;
       initializePrivateGroups(user,myName,people.find(p=>p.id===uid)?.username||"",privateEvents=>{
         window.copotinsPrivateEvents=privateEvents;
