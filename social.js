@@ -31,7 +31,7 @@ async function reserveUsername(username){
     if(existing.exists() && existing.data().uid!==me) throw new Error("Ce pseudo est déjà utilisé.");
     const old=await tx.get(memberRef);
     const oldUsername=old.data()?.usernameLower;
-    tx.set(usernameRef,{uid:me, username, createdAt:serverTimestamp()});
+    tx.set(usernameRef,{uid:me, username, usernameKey:usernameKey(username), createdAt:serverTimestamp()});
     tx.set(memberRef,{name:myName,availability:old.data()?.availability||{},updatedAt:serverTimestamp(),username,usernameLower:usernameKey(username),profileUpdatedAt:serverTimestamp()},{merge:true});
     if(oldUsername && oldUsername!==username){
       const oldRef=ref(["usernames",usernameKey(oldUsername)]);
@@ -134,7 +134,7 @@ async function acceptRequest(requestId,data){
 async function searchAndSend(){
   const input=$("friendSearchInput"), status=$("friendSearchStatus");
   const username=cleanUsername(input.value);
-  if(!validUsername(username)){status.textContent="Pseudo invalide : entre 1 et 50 caractères. Les espaces, accents et signes sont autorisés.";return;}
+  if(!validUsername(username)){status.textContent="Pseudo invalide : entre 1 et 100 caractères. Les espaces, accents, signes et emojis sont autorisés.";return;}
   status.textContent="Recherche…";
   try{
     const usernameSnap=await getDoc(ref(["usernames",usernameKey(username)]));

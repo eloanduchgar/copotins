@@ -146,3 +146,7 @@ VERSION 14 - PSEUDOS ET CALENDRIER
 - Bouton « Modifier mon pseudo » dans l’onglet Amis.
 - Calendrier : état local immédiat, écritures Firestore sérialisées et protection contre les snapshots anciens pendant une sauvegarde.
 - Publier également firestore.rules dans la console Firebase.
+
+
+CORRECTIF V15 — PSEUDOS AVEC ESPACES ET ACCENTS
+La réservation des pseudos utilise une clé Firestore encodée. Les règles Firestore comparent désormais usernameKey au chemin du document, et non le pseudo visible. Après publication des fichiers, republier également firestore.rules dans Firebase Console (Firestore Database > Règles).
