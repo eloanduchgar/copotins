@@ -15,7 +15,7 @@ const cleanUsername = value => String(value ?? "").normalize("NFC").trim().repla
 const usernameKey = value => encodeURIComponent(cleanUsername(value).toLocaleLowerCase("fr"));
 const validUsername = value => {
   const v = cleanUsername(value);
-  return [...v].length >= 1 && [...v].length <= 100 && !/[\\u0000-\\u001F\\u007F]/u.test(v);
+  return [...v].length >= 1 && [...v].length <= 100 && !/[\u0000-\u001F\u007F]/u.test(v);
 };
 const show = (id, value) => { const el=$(id); if(el) el.textContent=value; };
 
@@ -30,12 +30,15 @@ async function reserveUsername(username){
     const existing=await tx.get(usernameRef);
     if(existing.exists() && existing.data().uid!==me) throw new Error("Ce pseudo est déjà utilisé.");
     const old=await tx.get(memberRef);
-    const oldUsername=old.data()?.usernameLower;
-    tx.set(usernameRef,{uid:me, username, usernameKey:usernameKey(username), createdAt:serverTimestamp()});
-    tx.set(memberRef,{name:myName,availability:old.data()?.availability||{},updatedAt:serverTimestamp(),username,usernameLower:usernameKey(username),profileUpdatedAt:serverTimestamp()},{merge:true});
-    if(oldUsername && oldUsername!==username){
-      const oldRef=ref(["usernames",usernameKey(oldUsername)]);
-      tx.delete(oldRef);
+    // usernameLower contient déjà la clé encodée du document Firestore.
+    // Ne pas la réencoder : cela visait un document inexistant et faisait échouer
+    // la transaction lors d'un changement de pseudo.
+    const oldUsernameKey=old.data()?.usernameLower || (old.data()?.username ? usernameKey(old.data().username) : "");
+    const newUsernameKey=usernameKey(username);
+    tx.set(usernameRef,{uid:me, username, usernameKey:newUsernameKey, createdAt:serverTimestamp()});
+    tx.set(memberRef,{name:myName,availability:old.data()?.availability||{},updatedAt:serverTimestamp(),username,usernameLower:newUsernameKey,profileUpdatedAt:serverTimestamp()},{merge:true});
+    if(oldUsernameKey && oldUsernameKey!==newUsernameKey){
+      tx.delete(ref(["usernames",oldUsernameKey]));
     }
   });
   currentUsername=username;
@@ -165,36 +168,93 @@ async function searchAndSend(){
 }
 
 export async function initializeSocial(user, displayName){
-  me=user.uid;myName=displayName;
-  const memberSnap=await getDoc(ref(["members",me]));
-  const saved=memberSnap.data()?.username || "";
-  currentUsername=saved;
-  if(saved){show("socialCurrentUsername",`@${saved}`);$("usernameInput").value=saved;window.copotinsProfile={username:saved};}
-  else{
-    document.body.classList.add("username-required");
-    $("usernameSetup").classList.add("username-gate");
-    const suggested=cleanUsername(displayName.normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/[^a-zA-Z0-9._]/g,".").replace(/\.+/g,".").replace(/^\.|\.$/g,"").slice(0,20));
-    $("usernameInput").value=validUsername(suggested)?suggested:"copotin";
-    $("usernameSetup").classList.remove("hidden");
-  }
-  const editUsernameButton=$("editUsernameButton");
-  if(editUsernameButton){
-    editUsernameButton.onclick=()=>{
-      $("usernameInput").value=currentUsername;
-      $("usernameStatus").textContent="Tu peux choisir un nouveau pseudo (100 caractères maximum).";
-      $("usernameSetup").classList.remove("hidden");
-      $("usernameSetup").classList.remove("username-gate");
-      $("usernameInput").focus();
+  me=user.uid;
+  myName=displayName;
+
+  const setup=$("usernameSetup");
+  const input=$("usernameInput");
+  const button=$("saveUsernameButton");
+  const status=$("usernameStatus");
+  const editButton=$("editUsernameButton");
+  let finishGate;
+  const gateFinished=new Promise(resolve=>{finishGate=resolve;});
+
+  // Installer les actions AVANT toute requête Firebase : une lecture lente
+  // du profil ne doit jamais laisser le bouton sans gestionnaire.
+  const saveUsername=async()=>{
+    const value=cleanUsername(input?.value);
+    if(!validUsername(value)){
+      status.textContent="Entre 1 et 100 caractères. Espaces, accents, ponctuation et emojis autorisés.";
+      input?.focus();
+      return;
+    }
+    if(button.disabled) return;
+    button.disabled=true;
+    status.textContent="Enregistrement du pseudo…";
+    try{
+      await reserveUsername(value);
+      currentUsername=value;
+      window.copotinsProfile={username:value};
+      show("socialCurrentUsername",`@${value}`);
+      status.textContent="Pseudo enregistré ✓";
+      setup.classList.add("hidden");
+      setup.classList.remove("username-gate");
+      document.body.classList.remove("username-required");
+      document.dispatchEvent(new CustomEvent("copotins-username-ready",{detail:{username:value}}));
+      finishGate();
+    }catch(error){
+      console.error("Enregistrement du pseudo",error);
+      status.textContent=error?.code==="permission-denied"
+        ? "Firebase a refusé la modification. Vérifie que les règles Firestore de cette version sont publiées."
+        : (error?.message || "Impossible d'enregistrer le pseudo. Réessaie.");
+    }finally{
+      button.disabled=false;
+    }
+  };
+  button.onclick=saveUsername;
+  if(editButton){
+    editButton.onclick=()=>{
+      input.value=currentUsername;
+      status.textContent="Choisis ton nouveau pseudo (100 caractères maximum).";
+      setup.classList.remove("hidden");
+      setup.classList.remove("username-gate");
+      input.focus();
     };
   }
-  $("saveUsernameButton").onclick=async()=>{
-    const value=cleanUsername($("usernameInput").value);
-    const status=$("usernameStatus");
-    if(!validUsername(value)){status.textContent="Entre 1 et 100 caractères. Espaces, accents, ponctuation et emojis autorisés.";return;}
-    try{await reserveUsername(value);status.textContent="Pseudo enregistré ✓";$("usernameSetup").classList.add("hidden");$("usernameSetup").classList.remove("username-gate");document.body.classList.remove("username-required");window.copotinsProfile={username:value};document.dispatchEvent(new CustomEvent("copotins-username-ready",{detail:{username:value}}));}
-    catch(e){status.textContent=e.message||"Impossible d'enregistrer ce pseudo.";}
-  };
-  $("memberSearchInput").addEventListener("input",renderMemberDirectory);
+  const memberSearch=$("memberSearchInput");
+  if(memberSearch) memberSearch.addEventListener("input",renderMemberDirectory);
+
+  // Le formulaire est prêt immédiatement, y compris si Firestore ne répond pas.
+  setup.classList.remove("hidden");
+  document.body.classList.add("username-required");
+  setup.classList.add("username-gate");
+  status.textContent="Chargement de ton profil… Tu peux déjà préparer ton pseudo.";
+  const suggested=cleanUsername(String(displayName||"Membre").normalize("NFD")
+    .replace(/[\u0300-\u036f]/g,"")
+    .replace(/[^a-zA-Z0-9._]/g,".")
+    .replace(/\.+/g,".")
+    .replace(/^\.|\.$/g,"").slice(0,20));
+  input.value=validUsername(suggested)?suggested:"copotin";
+
+  let saved="";
+  try{
+    const memberSnap=await getDoc(ref(["members",me]));
+    saved=memberSnap.data()?.username || "";
+  }catch(error){
+    console.error("Lecture du profil Copotins",error);
+    status.textContent="Le profil n'a pas pu être chargé. Tu peux tenter d'enregistrer ton pseudo ; vérifie ta connexion si cela échoue.";
+  }
+
+  currentUsername=saved;
+  if(saved){
+    window.copotinsProfile={username:saved};
+    show("socialCurrentUsername",`@${saved}`);
+    input.value=saved;
+    setup.classList.add("hidden");
+    setup.classList.remove("username-gate");
+    document.body.classList.remove("username-required");
+  }
+
   watchSocial();
-  if(!saved) await new Promise(resolve=>document.addEventListener("copotins-username-ready",resolve,{once:true}));
+  if(!saved) await gateFinished;
 }
