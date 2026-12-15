@@ -158,8 +158,19 @@
     <section class="panel events-panel tab-content" data-tab="events" id="eventsSection">
       <div class="section-heading">
         <div><p class="eyebrow">ON ORGANISE QUOI ?</p><h2>Événements</h2></div>
-        <button id="showEventForm" class="button primary">＋ Créer un événement</button>
+        <div class="event-heading-actions">
+          <button id="showGlobalAlbum" type="button" class="button secondary">▧ Album général</button>
+          <button id="showEventForm" class="button primary">＋ Créer un événement</button>
+        </div>
       </div>
+      <section id="globalAlbumPanel" class="global-album-panel hidden">
+        <div class="album-head">
+          <div><h3>Album général Copotins</h3><p class="hint">Toutes les photos des albums de tes événements, réunies au même endroit.</p></div>
+          <button id="downloadGlobalAlbum" type="button" class="button secondary" disabled>↓ Télécharger tout (.zip)</button>
+        </div>
+        <p id="globalAlbumStatus" class="hint" role="status"></p>
+        <div id="globalAlbumGallery" class="photo-gallery"></div>
+      </section>
       <form id="eventForm" class="event-form hidden">
         <div class="form-grid">
           <label class="field">Nom de l’événement<input id="eventTitle" maxlength="70" required placeholder="Ex. Soirée, sortie plage…"></label>

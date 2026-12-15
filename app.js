@@ -4,7 +4,7 @@ import { initializePrivateGroups, getPrivateEventCollection, getSelectedAudience
 import { onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
 import {
   doc, setDoc, onSnapshot, collection, serverTimestamp, addDoc,
-  query, orderBy, where, deleteDoc, updateDoc, deleteField, getDocs
+  query, orderBy, where, deleteDoc, updateDoc, deleteField, getDocs, writeBatch
 } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
 
 const GROUP_ID = "copotins";
@@ -236,6 +236,16 @@ function renderEvents() {
     if(event.place) info.append(safeText("p","event-place",`⌖ ${event.place}`));
     if(event.description) info.append(safeText("p","event-description",event.description));
     top.append(info);
+    if(event.createdBy===uid){
+      const editButton=safeText("button","button secondary event-edit-button","✎ Modifier");
+      editButton.type="button";
+      editButton.addEventListener("click",()=>editEvent(event));
+      top.append(editButton);
+      const deleteButton=safeText("button","button danger event-delete-button","Supprimer");
+      deleteButton.type="button";
+      deleteButton.addEventListener("click",()=>deleteEvent(event));
+      top.append(deleteButton);
+    }
     const mine=event.responses?.[uid];
     const actions=document.createElement("div");actions.className="rsvp-actions";
     [
@@ -268,6 +278,57 @@ function renderEvents() {
     subscribeEventPhotos(event.id,gallery,event.title);
   });
 }
+async function editEvent(event){
+  const title=window.prompt("Nom de l’événement :",event.title||"");
+  if(title===null)return;
+  const cleanTitle=title.trim();
+  if(!cleanTitle||cleanTitle.length>70){setMessage("Le nom doit contenir entre 1 et 70 caractères.",true);return;}
+  const date=window.prompt("Date (AAAA-MM-JJ) :",event.date||"");
+  if(date===null)return;
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(date)){setMessage("Date invalide. Utilise le format AAAA-MM-JJ.",true);return;}
+  const time=window.prompt("Heure (facultative) :",event.time||"");
+  if(time===null)return;
+  const place=window.prompt("Lieu (facultatif) :",event.place||"");
+  if(place===null)return;
+  const description=window.prompt("Description (facultative) :",event.description||"");
+  if(description===null)return;
+  try{
+    const eventRef=event.private
+      ? doc(db,"groups",GROUP_ID,"privateGroups",event.groupId,"events",event.id)
+      : doc(eventsCollection(),event.id);
+    await updateDoc(eventRef,{
+      title:cleanTitle,date,time:time.trim(),place:place.trim(),description:description.trim(),
+      updatedAt:serverTimestamp()
+    });
+    setMessage("Événement modifié ✓");
+  }catch(error){
+    console.error("Modification événement",error);
+    setMessage("Impossible de modifier cet événement. Vérifie les règles Firestore.",true);
+  }
+}
+
+async function deleteEvent(event){
+  if(!window.confirm(`Supprimer définitivement « ${event.title||"cet événement"} » et toutes ses photos/réponses ?`))return;
+  try{
+    for(const sub of ["photos","responses"]){
+      const snap=await getDocs(eventSubcollection(event.id,event,sub));
+      for(let i=0;i<snap.docs.length;i+=450){
+        const batch=writeBatch(db);
+        snap.docs.slice(i,i+450).forEach(item=>batch.delete(item.ref));
+        await batch.commit();
+      }
+    }
+    const ref=event.private
+      ? doc(db,"groups",GROUP_ID,"privateGroups",event.groupId,"events",event.id)
+      : doc(eventsCollection(),event.id);
+    await deleteDoc(ref);
+    setMessage("Événement et contenu associé supprimés ✓");
+  }catch(error){
+    console.error("Suppression événement",error);
+    setMessage("Suppression impossible. Vérifie les règles Firestore et les droits du créateur.",true);
+  }
+}
+
 async function createEvent(event) {
   event.preventDefault();
   const title=$("eventTitle").value.trim();
@@ -429,6 +490,52 @@ function subscribeEventPhotos(eventId,gallery,eventTitle) {
       figure.append(img,caption,tools);gallery.append(figure);
     });
   },error=>console.error("Album photo",error));
+}
+
+async function downloadGlobalAlbum(){
+  const status=$("globalAlbumStatus");
+  try{
+    status.textContent="Préparation de l’album général…";
+    const JSZip=(await import("https://cdn.jsdelivr.net/npm/jszip@3.10.1/+esm")).default;
+    const zip=new JSZip();let count=0;
+    for(const event of events){
+      const snap=await getDocs(eventSubcollection(event.id,event,"photos"));
+      const folder=zip.folder(safeFilename(event.title||"Événement"));
+      snap.docs.forEach((d,i)=>{const photo=d.data();if(photo.dataUrl){folder.file(`${String(i+1).padStart(2,"0")}-${safeFilename(photo.name)}`,dataUrlToBlob(photo.dataUrl));count++;}});
+    }
+    if(!count){status.textContent="Aucune photo n’a encore été ajoutée aux événements.";return;}
+    const blob=await zip.generateAsync({type:"blob"});
+    const url=URL.createObjectURL(blob),a=document.createElement("a");a.href=url;a.download="Copotins-album-general.zip";document.body.append(a);a.click();a.remove();
+    setTimeout(()=>URL.revokeObjectURL(url),3000);
+    status.textContent=`${count} photo(s) téléchargée(s) depuis ${events.length} événement(s) ✓`;
+  }catch(error){console.error("Album général",error);status.textContent="Impossible de préparer l’album général. Vérifie les accès Firestore.";}
+}
+
+async function renderGlobalAlbum(){
+  const panel=$("globalAlbumPanel"),gallery=$("globalAlbumGallery"),status=$("globalAlbumStatus");
+  if(!panel||!gallery)return;
+  panel.classList.toggle("hidden");if(panel.classList.contains("hidden"))return;
+  gallery.innerHTML="";status.textContent="Chargement des photos…";$("downloadGlobalAlbum").disabled=true;
+  try{
+    const entries=[];
+    for(const event of events){
+      const snap=await getDocs(eventSubcollection(event.id,event,"photos"));
+      snap.docs.forEach(d=>entries.push({event,photo:d.data(),id:d.id}));
+    }
+    entries.sort((a,b)=>(b.photo.createdAt?.seconds||0)-(a.photo.createdAt?.seconds||0));
+    if(!entries.length){gallery.append(safeText("p","empty","Aucune photo dans les albums des événements pour le moment."));status.textContent="Cet album rassemble automatiquement les photos de tous les événements.";return;}
+    entries.forEach(({event,photo,id})=>{
+      const figure=document.createElement("figure");figure.className="photo-item";
+      const img=document.createElement("img");img.src=photo.dataUrl;img.alt=photo.name||"Photo d’événement";img.loading="lazy";
+      const caption=safeText("figcaption","",`${event.title||"Événement"} · ${eventDateLabel(event.date,event.time)} · @${photo.uploadedByUsername||"membre"}`);
+      const tools=document.createElement("div");tools.className="photo-tools";
+      const dl=safeText("button","photo-action","↓ Télécharger");dl.type="button";dl.addEventListener("click",()=>downloadPhoto(photo));tools.append(dl);
+      if(photo.uploadedBy===uid){const rm=safeText("button","photo-action danger","Supprimer");rm.type="button";rm.addEventListener("click",()=>deletePhoto(event.id,id).then(()=>{panel.classList.add("hidden");renderGlobalAlbum();}));tools.append(rm);}
+      figure.append(img,caption,tools);gallery.append(figure);
+    });
+    status.textContent=`${entries.length} photo(s) issues de ${events.length} événement(s).`;
+    $("downloadGlobalAlbum").disabled=false;
+  }catch(error){console.error("Chargement album général",error);status.textContent="Impossible de charger toutes les photos. Certains événements privés ne sont peut-être pas accessibles.";}
 }
 
 // Notifications Firestore (centre interne) + push OneSignal.
@@ -614,6 +721,8 @@ function setupInstallButton() {
   // Ne pas enregistrer un second worker sur le même scope. 
 }
 $("showEventForm").addEventListener("click",()=>{$("eventForm").classList.toggle("hidden");});
+$("showGlobalAlbum")?.addEventListener("click",renderGlobalAlbum);
+$("downloadGlobalAlbum")?.addEventListener("click",downloadGlobalAlbum);
 $("cancelEvent").addEventListener("click",()=>{$("eventForm").reset();$("eventForm").classList.add("hidden");});
 $("eventForm").addEventListener("submit",createEvent);
 let publicEvents=[];
