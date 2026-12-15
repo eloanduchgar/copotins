@@ -132,6 +132,32 @@ function renderCalendar() {
   $("prevMonth").disabled=sameDay(currentMonth,FIRST_MONTH);
   $("nextMonth").disabled=sameDay(currentMonth,LAST_MONTH);
 }
+async function removeGroupMember(member){
+  if(!isAdmin()) return;
+  if(!member?.id || member.id===ADMIN_UID || member.id===uid) {
+    setMessage("Cette action n'est pas autorisée pour ce compte.",true);
+    return;
+  }
+  const label=member.username ? `@${member.username}` : (member.name || "ce membre");
+  const confirmed=window.confirm(`Retirer ${label} de Copotins ?\n\nCette personne perdra l'accès aux données du groupe et ne pourra pas rejoindre à nouveau avec ce compte. Son compte Firebase Authentication ne sera pas supprimé.`);
+  if(!confirmed) return;
+  try{
+    const batch=writeBatch(db);
+    batch.set(doc(db,"groups",GROUP_ID,"bannedUsers",member.id),{
+      uid:member.id, username:member.username||"", removedBy:uid, removedAt:serverTimestamp(), reason:"Retrait administrateur"
+    });
+    batch.delete(memberRef(member.id));
+    if(member.usernameLower){
+      batch.delete(doc(db,"groups",GROUP_ID,"usernames",member.usernameLower));
+    }
+    await batch.commit();
+    setMessage(`${label} a été retiré de Copotins.`);
+  }catch(error){
+    console.error("Retrait membre",error);
+    setMessage("Impossible de retirer ce membre. Vérifie que les règles Firestore V25 sont publiées.",true);
+  }
+}
+
 function renderGroup() {
   const count=people.length;
   $("memberCount").textContent=count;
@@ -160,7 +186,13 @@ function renderGroup() {
   const membersRoot=$("members");membersRoot.innerHTML="";
   if(!count){const p=document.createElement("p");p.className="empty";p.textContent="Aucun membre pour le moment.";membersRoot.append(p);}
   people.slice().sort((a,b)=>(a.name||"").localeCompare(b.name||"","fr")).forEach(p=>{
-    const tag=document.createElement("span");tag.className="member";tag.textContent=(p.username?`@${p.username}`:"@pseudo-à-définir")+(p.id===uid?" · toi":"");membersRoot.append(tag);
+    const tag=document.createElement("div");tag.className="member-row";
+    const name=document.createElement("span");name.className="member";name.textContent=(p.username?`@${p.username}`:"@pseudo-à-définir")+(p.id===uid?" · toi":"");tag.append(name);
+    if(isAdmin() && p.id!==ADMIN_UID && p.id!==uid){
+      const remove=safeText("button","button danger member-remove-button","Retirer");
+      remove.type="button";remove.addEventListener("click",()=>removeGroupMember(p));tag.append(remove);
+    }
+    membersRoot.append(tag);
   });
 }
 
@@ -500,52 +532,6 @@ function subscribeEventPhotos(eventId,gallery,eventTitle) {
   },error=>console.error("Album photo",error));
 }
 
-async function downloadGlobalAlbum(){
-  const status=$("globalAlbumStatus");
-  try{
-    status.textContent="Préparation de l’album général…";
-    const JSZip=(await import("https://cdn.jsdelivr.net/npm/jszip@3.10.1/+esm")).default;
-    const zip=new JSZip();let count=0;
-    for(const event of events){
-      const snap=await getDocs(eventSubcollection(event.id,event,"photos"));
-      const folder=zip.folder(safeFilename(event.title||"Événement"));
-      snap.docs.forEach((d,i)=>{const photo=d.data();if(photo.dataUrl){folder.file(`${String(i+1).padStart(2,"0")}-${safeFilename(photo.name)}`,dataUrlToBlob(photo.dataUrl));count++;}});
-    }
-    if(!count){status.textContent="Aucune photo n’a encore été ajoutée aux événements.";return;}
-    const blob=await zip.generateAsync({type:"blob"});
-    const url=URL.createObjectURL(blob),a=document.createElement("a");a.href=url;a.download="Copotins-album-general.zip";document.body.append(a);a.click();a.remove();
-    setTimeout(()=>URL.revokeObjectURL(url),3000);
-    status.textContent=`${count} photo(s) téléchargée(s) depuis ${events.length} événement(s) ✓`;
-  }catch(error){console.error("Album général",error);status.textContent="Impossible de préparer l’album général. Vérifie les accès Firestore.";}
-}
-
-async function renderGlobalAlbum(){
-  const panel=$("globalAlbumPanel"),gallery=$("globalAlbumGallery"),status=$("globalAlbumStatus");
-  if(!panel||!gallery)return;
-  panel.classList.remove("hidden");
-  gallery.innerHTML="";status.textContent="Chargement des photos…";$("downloadGlobalAlbum").disabled=true;
-  try{
-    const entries=[];
-    for(const event of events){
-      const snap=await getDocs(eventSubcollection(event.id,event,"photos"));
-      snap.docs.forEach(d=>entries.push({event,photo:d.data(),id:d.id}));
-    }
-    entries.sort((a,b)=>(b.photo.createdAt?.seconds||0)-(a.photo.createdAt?.seconds||0));
-    if(!entries.length){gallery.append(safeText("p","empty","Aucune photo dans les albums des événements pour le moment."));status.textContent="Cet album rassemble automatiquement les photos de tous les événements.";return;}
-    entries.forEach(({event,photo,id})=>{
-      const figure=document.createElement("figure");figure.className="photo-item";
-      const img=document.createElement("img");img.src=photo.dataUrl;img.alt=photo.name||"Photo d’événement";img.loading="lazy";
-      const caption=safeText("figcaption","",`${event.title||"Événement"} · ${eventDateLabel(event.date,event.time)} · @${photo.uploadedByUsername||"membre"}`);
-      const tools=document.createElement("div");tools.className="photo-tools";
-      const dl=safeText("button","photo-action","↓ Télécharger");dl.type="button";dl.addEventListener("click",()=>downloadPhoto(photo));tools.append(dl);
-      if(canDeletePhoto(photo)){const rm=safeText("button","photo-action danger",isAdmin() && photo.uploadedBy!==uid ? "Supprimer (admin)" : "Supprimer");rm.type="button";rm.addEventListener("click",()=>deletePhoto(event.id,id).then(()=>renderGlobalAlbum()));tools.append(rm);}
-      figure.append(img,caption,tools);gallery.append(figure);
-    });
-    status.textContent=`${entries.length} photo(s) issues de ${events.length} événement(s).`;
-    $("downloadGlobalAlbum").disabled=false;
-  }catch(error){console.error("Chargement album général",error);status.textContent="Impossible de charger toutes les photos. Certains événements privés ne sont peut-être pas accessibles.";}
-}
-
 // Notifications Firestore (centre interne) + push OneSignal.
 const notificationsCollection=()=>collection(db,"groups",GROUP_ID,"notifications");
 
@@ -730,7 +716,6 @@ function setupInstallButton() {
 }
 $("showEventForm").addEventListener("click",()=>{$("eventForm").classList.toggle("hidden");});
 
-$("downloadGlobalAlbum")?.addEventListener("click",downloadGlobalAlbum);
 $("cancelEvent").addEventListener("click",()=>{$("eventForm").reset();$("eventForm").classList.add("hidden");});
 $("eventForm").addEventListener("submit",createEvent);
 let publicEvents=[];
@@ -739,7 +724,6 @@ function watchEvents(){
     publicEvents=snapshot.docs.map(d=>({id:d.id,...d.data(),private:false}));
     events=[...publicEvents,...(window.copotinsPrivateEvents||[])];
     renderEvents();
-    if(new URLSearchParams(location.search).get("page")==="album") renderGlobalAlbum();
   },error=>{console.error(error);$("eventsList").textContent="Impossible de charger les événements. Vérifie les règles Firestore.";});
 }
 setupInstallButton();
@@ -753,7 +737,7 @@ $("logoutButton").addEventListener("click",async()=>{try{if(oneSignalInstance)aw
 
 
 // Navigation en pages distinctes : chaque espace possède sa propre URL.
-const allowedPages = new Set(["chat","calendar","events","album","friends"]);
+const allowedPages = new Set(["chat","calendar","events","friends"]);
 const requestedPage = new URLSearchParams(window.location.search).get("page") || "chat";
 const activePage = allowedPages.has(requestedPage) ? requestedPage : "chat";
 document.querySelectorAll(".main-tab").forEach(link=>{
@@ -770,7 +754,6 @@ onAuthStateChanged(auth, user=>{
   if(!user){window.location.replace("login.html");return;}
   uid=user.uid;
   document.body.classList.toggle("copotins-admin",isAdmin());
-  const adminMark=$("adminAccountMark");if(adminMark)adminMark.hidden=!isAdmin();
   // Le chargement de OneSignal ne bloque jamais l'ouverture de l'application.
   initializeOneSignal().then(async OneSignal=>{
     await OneSignal.login(uid);
@@ -789,7 +772,7 @@ onAuthStateChanged(auth, user=>{
     watchNotifications();
     if(!window.copotinsGroupsInitialized && people.length){
       window.copotinsGroupsInitialized=true;
-      initializePrivateGroups(user,myName,username,privateEvents=>{window.copotinsPrivateEvents=privateEvents;events=[...publicEvents,...privateEvents];renderEvents();if(new URLSearchParams(location.search).get("page")==="album")renderGlobalAlbum();});
+      initializePrivateGroups(user,myName,username,privateEvents=>{window.copotinsPrivateEvents=privateEvents;events=[...publicEvents,...privateEvents];renderEvents();});
     }
   }).catch(error=>console.error("Profil social",error));
   onSnapshot(collection(db,"groups",GROUP_ID,"members"),snapshot=>{
@@ -798,7 +781,7 @@ onAuthStateChanged(auth, user=>{
       window.copotinsGroupsInitialized=true;
       initializePrivateGroups(user,myName,people.find(p=>p.id===uid)?.username||"",privateEvents=>{
         window.copotinsPrivateEvents=privateEvents;
-        events=[...publicEvents,...privateEvents];renderEvents();if(new URLSearchParams(location.search).get("page")==="album")renderGlobalAlbum();
+        events=[...publicEvents,...privateEvents];renderEvents();
       });
     }
     const me=people.find(p=>p.id===uid);

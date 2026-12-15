@@ -286,15 +286,6 @@ body.username-required #usernameSetup.username-gate *{
 .push-later{border:0;background:transparent;color:#777;padding:9px 10px;cursor:pointer;font:inherit}
 @media(max-width:560px){.push-welcome{align-items:flex-start;flex-direction:column;gap:10px}.push-welcome-actions{width:100%;justify-content:flex-end}.push-welcome-copy span{max-width:100%}}
 
-/* Gestion des événements et album général */
-.event-heading-actions{display:flex;gap:10px;flex-wrap:wrap;justify-content:flex-end}
-.event-delete-button{background:#fff0f1!important;color:#a52d3a!important;border:1px solid #f0c4ca!important}
-.global-album-panel{margin:18px 0 24px;padding:18px;border:1px solid var(--border,#e7e4ee);border-radius:18px;background:var(--surface,#fff)}
-.global-album-panel .album-head{align-items:center;gap:14px;flex-wrap:wrap}
-.global-album-panel h3{margin:0 0 4px}
-.global-album-panel .photo-gallery{margin-top:12px}
-@media(max-width:600px){.event-heading-actions{width:100%;justify-content:stretch}.event-heading-actions .button{flex:1}.global-album-panel{padding:12px}}
-
 
 /* V23 — page Album général et outils d'administration */
 .main-tabs{grid-template-columns:repeat(5,minmax(0,1fr))}
@@ -304,3 +295,9 @@ body.username-required #usernameSetup.username-gate *{
 .admin-note{margin-top:18px;padding:10px 13px;border-radius:12px;background:#eef5ff;color:#254c86;font-size:12px;font-weight:700}
 .photo-action.danger{border:1px solid #f1c7ce;background:#fff2f3;color:#a52d3a}
 @media(max-width:520px){.main-tabs{grid-template-columns:repeat(5,minmax(0,1fr));gap:2px}.main-tab{font-size:10px;padding:9px 1px}.global-photo-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+
+/* Administration des membres Copotins */
+.member-row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:7px 0;border-bottom:1px solid var(--border, #eceaf1)}
+.member-remove-button{font-size:.82rem;padding:7px 12px;background:#fff0f1!important;color:#a52d3a!important;border:1px solid #efc5cb!important}
+.copotins-admin .members-panel::before{content:"Administration du groupe";display:block;font-size:.78rem;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:#7a5bc7;margin-bottom:12px}
