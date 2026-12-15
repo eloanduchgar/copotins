@@ -67,6 +67,7 @@ async function setAvailability(key, status) {
   availabilityWritesPending++;
   saving = true;
   renderCalendar();
+  renderGroup();
   setMessage("Enregistrement…");
 
   // Met à jour uniquement la date concernée. Avec setDoc(..., {merge:true}),
@@ -96,6 +97,7 @@ async function setAvailability(key, status) {
       if (hadPrevious) myAvailability[key] = "available";
       else delete myAvailability[key];
       renderCalendar();
+      renderGroup();
       setMessage("La disponibilité n'a pas été enregistrée. Vérifie ta connexion et les règles Firestore.", true);
     }
     console.error("Enregistrement disponibilité", error);
@@ -167,9 +169,14 @@ function renderGroup() {
   $("memberCount").textContent=count;
   const common=[];
   const availabilityCounts=new Map();
-  people.forEach(person=>Object.entries(person.availability||{}).forEach(([key,value])=>{
-    if(value==="available") availabilityCounts.set(key,(availabilityCounts.get(key)||0)+1);
-  }));
+  people.forEach(person=>{
+    // Le profil local fait foi pendant la synchronisation : sur mobile, le snapshot
+    // Firestore peut arriver après le rendu initial.
+    const availability = person.id === uid ? myAvailability : (person.availability || {});
+    Object.entries(availability).forEach(([key,value])=>{
+      if(value==="available") availabilityCounts.set(key,(availabilityCounts.get(key)||0)+1);
+    });
+  });
   [...availabilityCounts.entries()].filter(([,n])=>n>=2).sort(([a],[b])=>a.localeCompare(b)).forEach(([key,n])=>common.push({key,count:n}));
   $("commonCount").textContent=common.length;
   const commonRoot=$("commonDates"); commonRoot.innerHTML="";

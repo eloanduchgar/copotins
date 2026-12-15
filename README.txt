@@ -168,3 +168,11 @@ INSTALLATION V27 :
 4. Vérifier que les utilisateurs ont autorisé les notifications push dans Copotins et dans leur navigateur/appareil.
 
 Les notifications internes dans la cloche sont indépendantes de l'autorisation push. Les notifications push nécessitent le Worker Cloudflare à jour et un abonnement OneSignal actif sur l'appareil destinataire.
+
+
+V28 - Correctif synchronisation calendrier mobile
+- Le calcul des dates communes utilise le minimum de 2 personnes.
+- Le calendrier commun se met à jour immédiatement après un clic de disponibilité.
+- Le profil courant utilise son état local optimiste pendant la synchronisation Firestore.
+- Cache PWA renouvelé (v6) et fichiers JS/HTML/CSS revalidés.
+Après publication, fermer complètement l'application installée puis la rouvrir.
