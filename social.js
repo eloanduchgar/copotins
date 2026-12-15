@@ -224,11 +224,12 @@ export async function initializeSocial(user, displayName){
   const memberSearch=$("memberSearchInput");
   if(memberSearch) memberSearch.addEventListener("input",renderMemberDirectory);
 
-  // Le formulaire est prêt immédiatement, y compris si Firestore ne répond pas.
-  setup.classList.remove("hidden");
-  document.body.classList.add("username-required");
-  setup.classList.add("username-gate");
-  status.textContent="Chargement de ton profil… Tu peux déjà préparer ton pseudo.";
+  // Ne jamais afficher la fenêtre avant de savoir si le compte possède déjà
+  // un pseudo : cela évite son apparition/disparition pendant le chargement.
+  setup.classList.add("hidden");
+  setup.classList.remove("username-gate");
+  document.body.classList.remove("username-required");
+  status.textContent="Vérification de ton profil…";
   const suggested=cleanUsername(String(displayName||"Membre").normalize("NFD")
     .replace(/[\u0300-\u036f]/g,"")
     .replace(/[^a-zA-Z0-9._]/g,".")
@@ -253,6 +254,16 @@ export async function initializeSocial(user, displayName){
     setup.classList.add("hidden");
     setup.classList.remove("username-gate");
     document.body.classList.remove("username-required");
+  }else{
+    // Aucun pseudo enregistré (ou lecture Firestore impossible) :
+    // afficher alors seulement le formulaire de création.
+    setup.classList.remove("hidden");
+    setup.classList.add("username-gate");
+    document.body.classList.add("username-required");
+    if(!status.textContent.startsWith("Le profil n'a pas pu être chargé")){
+      status.textContent="Choisis ton pseudo pour commencer.";
+    }
+    input.value=validUsername(suggested)?suggested:"copotin";
   }
 
   watchSocial();
