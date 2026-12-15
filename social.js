@@ -238,12 +238,14 @@ export async function initializeSocial(user, displayName){
   input.value=validUsername(suggested)?suggested:"copotin";
 
   let saved="";
+  let profileReadSucceeded=false;
   try{
     const memberSnap=await getDoc(ref(["members",me]));
     saved=memberSnap.data()?.username || "";
+    profileReadSucceeded=true;
   }catch(error){
     console.error("Lecture du profil Copotins",error);
-    status.textContent="Le profil n'a pas pu être chargé. Tu peux tenter d'enregistrer ton pseudo ; vérifie ta connexion si cela échoue.";
+    status.textContent="Impossible de vérifier ton pseudo pour le moment. La fenêtre reste fermée pour éviter une demande de pseudo incorrecte. Recharge la page lorsque la connexion sera rétablie.";
   }
 
   currentUsername=saved;
@@ -254,16 +256,21 @@ export async function initializeSocial(user, displayName){
     setup.classList.add("hidden");
     setup.classList.remove("username-gate");
     document.body.classList.remove("username-required");
-  }else{
-    // Aucun pseudo enregistré (ou lecture Firestore impossible) :
-    // afficher alors seulement le formulaire de création.
+  }else if(profileReadSucceeded){
+    // Ouvrir la fenêtre uniquement si Firebase a confirmé que le profil
+    // existe et qu'aucun pseudo n'y est enregistré. Une erreur réseau
+    // ne doit jamais être interprétée comme un nouveau compte.
     setup.classList.remove("hidden");
     setup.classList.add("username-gate");
     document.body.classList.add("username-required");
-    if(!status.textContent.startsWith("Le profil n'a pas pu être chargé")){
-      status.textContent="Choisis ton pseudo pour commencer.";
-    }
+    status.textContent="Choisis ton pseudo pour commencer.";
     input.value=validUsername(suggested)?suggested:"copotin";
+  }else{
+    // Échec de lecture : rester sur l'interface normale, sans ouvrir
+    // intempestivement la fenêtre à chaque navigation entre les onglets.
+    setup.classList.add("hidden");
+    setup.classList.remove("username-gate");
+    document.body.classList.remove("username-required");
   }
 
   watchSocial();

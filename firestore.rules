@@ -1,0 +1,231 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() { return request.auth != null; }
+    function inGroup(groupId) { return signedIn() && groupId == "copotins"; }
+
+    match /groups/{groupId}/members/{memberId} {
+      allow read: if inGroup(groupId);
+      allow create, update: if inGroup(groupId)
+        && request.auth.uid == memberId
+        && request.resource.data.keys().hasOnly(["name", "availability", "updatedAt", "username", "usernameLower", "profileUpdatedAt"])
+        && request.resource.data.name is string
+        && request.resource.data.name.size() > 0
+        && request.resource.data.name.size() <= 24
+        && request.resource.data.availability is map
+        && (!('username' in request.resource.data) || (request.resource.data.username is string && request.resource.data.username.size() >= 1 && request.resource.data.username.size() <= 100))
+        && (!('usernameLower' in request.resource.data) || request.resource.data.usernameLower is string && request.resource.data.usernameLower.size() > 0 && request.resource.data.usernameLower.size() <= 1500);
+      allow delete: if inGroup(groupId) && request.auth.uid == memberId;
+    }
+
+
+    // Réservation atomique des pseudos uniques.
+    match /groups/{groupId}/usernames/{username} {
+      allow read: if inGroup(groupId);
+      // Le segment du document est la clé encodée du pseudo (espaces, accents, etc.).
+      // On compare donc usernameKey au chemin, et non le pseudo affiché.
+      allow create: if inGroup(groupId)
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.usernameKey == username
+        && request.resource.data.username is string
+        && request.resource.data.username.size() >= 1
+        && request.resource.data.username.size() <= 100;
+      allow update: if inGroup(groupId)
+        && resource.data.uid == request.auth.uid
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.usernameKey == username
+        && request.resource.data.username is string
+        && request.resource.data.username.size() >= 1
+        && request.resource.data.username.size() <= 100;
+      allow delete: if inGroup(groupId) && resource.data.uid == request.auth.uid;
+    }
+
+    // Demandes d'amis : visibles uniquement par l'expéditeur et le destinataire.
+    match /groups/{groupId}/friendRequests/{requestId} {
+      allow read: if inGroup(groupId)
+        && (resource.data.senderUid == request.auth.uid || resource.data.recipientUid == request.auth.uid);
+      allow create: if inGroup(groupId)
+        && request.resource.data.senderUid == request.auth.uid
+        && request.resource.data.recipientUid is string
+        && request.resource.data.recipientUid != request.auth.uid
+        && request.resource.data.status == "pending";
+      allow update: if inGroup(groupId)
+        && resource.data.recipientUid == request.auth.uid
+        && resource.data.status == "pending"
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(["status", "updatedAt"])
+        && request.resource.data.status in ["accepted", "declined"];
+      allow delete: if inGroup(groupId)
+        && (resource.data.senderUid == request.auth.uid || resource.data.recipientUid == request.auth.uid);
+    }
+
+    // Une relation d'amitié n'est visible que par ses deux membres.
+    match /groups/{groupId}/friendships/{friendshipId} {
+      allow read: if inGroup(groupId) && request.auth.uid in resource.data.participants;
+      allow create: if inGroup(groupId)
+        && request.auth.uid in request.resource.data.participants
+        && request.resource.data.participants.size() == 2
+        && request.resource.data.participants[0] != request.resource.data.participants[1]
+        && ((getAfter(/databases/$(database)/documents/groups/$(groupId)/friendRequests/$(request.resource.data.participants[0] + "_" + request.resource.data.participants[1])).data.recipientUid == request.auth.uid
+             && getAfter(/databases/$(database)/documents/groups/$(groupId)/friendRequests/$(request.resource.data.participants[0] + "_" + request.resource.data.participants[1])).data.status == "accepted")
+          || (getAfter(/databases/$(database)/documents/groups/$(groupId)/friendRequests/$(request.resource.data.participants[1] + "_" + request.resource.data.participants[0])).data.recipientUid == request.auth.uid
+             && getAfter(/databases/$(database)/documents/groups/$(groupId)/friendRequests/$(request.resource.data.participants[1] + "_" + request.resource.data.participants[0])).data.status == "accepted"));
+      allow delete: if inGroup(groupId) && request.auth.uid in resource.data.participants;
+    }
+
+    match /groups/{groupId}/notifications/{notificationId} {
+      allow read: if inGroup(groupId) && resource.data.recipientId == request.auth.uid;
+      allow create: if inGroup(groupId)
+        && request.resource.data.senderId == request.auth.uid
+        && request.resource.data.recipientId is string
+        && request.resource.data.recipientId != request.auth.uid
+        && request.resource.data.title is string
+        && request.resource.data.message is string;
+      allow update: if inGroup(groupId)
+        && resource.data.recipientId == request.auth.uid
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(["read"])
+        && request.resource.data.read is bool;
+      allow delete: if inGroup(groupId) && resource.data.recipientId == request.auth.uid;
+    }
+
+
+    // Groupes privés : seuls les membres listés peuvent lire les métadonnées.
+    match /groups/{groupId}/privateGroups/{privateGroupId} {
+      allow read: if inGroup(groupId) && request.auth.uid in resource.data.memberIds;
+      allow create: if inGroup(groupId)
+        && request.resource.data.ownerUid == request.auth.uid
+        && request.auth.uid in request.resource.data.memberIds
+        && request.resource.data.memberIds.size() >= 2
+        && request.resource.data.memberIds.size() <= 30
+        && request.resource.data.name is string
+        && request.resource.data.name.size() >= 2
+        && request.resource.data.name.size() <= 40;
+      allow update: if inGroup(groupId)
+        && request.auth.uid == resource.data.ownerUid
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(["name","memberIds","updatedAt"])
+        && request.auth.uid in request.resource.data.memberIds;
+      allow delete: if inGroup(groupId) && request.auth.uid == resource.data.ownerUid;
+
+      match /messages/{messageId} {
+        function isMember() {
+          return request.auth != null
+            && request.auth.uid in get(/databases/$(database)/documents/groups/$(groupId)/privateGroups/$(privateGroupId)).data.memberIds;
+        }
+        allow read: if inGroup(groupId) && isMember();
+        allow create: if inGroup(groupId) && isMember()
+          && request.resource.data.senderUid == request.auth.uid
+          && request.resource.data.text is string
+          && request.resource.data.text.size() > 0
+          && request.resource.data.text.size() <= 1000;
+        allow update, delete: if false;
+      }
+
+      match /events/{eventId} {
+        function isMember() {
+          return request.auth != null
+            && request.auth.uid in get(/databases/$(database)/documents/groups/$(groupId)/privateGroups/$(privateGroupId)).data.memberIds;
+        }
+        allow read: if inGroup(groupId) && isMember();
+        allow create: if inGroup(groupId) && isMember()
+          && request.resource.data.createdBy == request.auth.uid
+          && request.resource.data.title is string
+          && request.resource.data.title.size() > 0
+          && request.resource.data.title.size() <= 70
+          && request.resource.data.date is string;
+        allow update, delete: if inGroup(groupId) && isMember()
+          && resource.data.createdBy == request.auth.uid;
+
+        match /responses/{userId} {
+          function isMember() {
+            return request.auth != null
+              && request.auth.uid in get(/databases/$(database)/documents/groups/$(groupId)/privateGroups/$(privateGroupId)).data.memberIds;
+          }
+          allow read: if inGroup(groupId) && isMember();
+          allow create, update: if inGroup(groupId) && isMember()
+            && request.auth.uid == userId
+            && request.resource.data.uid == request.auth.uid
+            && request.resource.data.status in ["present", "absent", "ask"]
+            && request.resource.data.name is string;
+          allow delete: if inGroup(groupId) && isMember() && request.auth.uid == userId;
+        }
+
+        match /photos/{photoId} {
+          function isMember() {
+            return request.auth != null
+              && request.auth.uid in get(/databases/$(database)/documents/groups/$(groupId)/privateGroups/$(privateGroupId)).data.memberIds;
+          }
+          allow read: if inGroup(groupId) && isMember();
+          allow create: if inGroup(groupId) && isMember()
+            && request.resource.data.uploadedBy == request.auth.uid
+            && request.resource.data.dataUrl is string
+            && request.resource.data.dataUrl.size() <= 900000;
+          allow update, delete: if inGroup(groupId) && isMember()
+            && resource.data.uploadedBy == request.auth.uid;
+        }
+      }
+    }
+
+
+    // Conversations privées entre deux amis.
+    match /groups/{groupId}/directChats/{chatId} {
+      function isParticipant() {
+        return signedIn() && request.auth.uid in resource.data.participants;
+      }
+      allow read: if inGroup(groupId) && isParticipant();
+      allow create: if inGroup(groupId)
+        && request.auth.uid in request.resource.data.participants
+        && request.resource.data.participants.size() == 2
+        && request.resource.data.participants[0] != request.resource.data.participants[1]
+        && get(/databases/$(database)/documents/groups/$(groupId)/friendships/$(request.resource.data.participants[0] + "_" + request.resource.data.participants[1])).data.participants == request.resource.data.participants;
+      allow update: if inGroup(groupId)
+        && isParticipant()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(["updatedAt"]);
+      allow delete: if false;
+
+      match /messages/{messageId} {
+        function isParticipant() {
+          return signedIn()
+            && request.auth.uid in get(/databases/$(database)/documents/groups/$(groupId)/directChats/$(chatId)).data.participants;
+        }
+        allow read: if inGroup(groupId) && isParticipant();
+        allow create: if inGroup(groupId) && isParticipant()
+          && request.resource.data.senderUid == request.auth.uid
+          && request.resource.data.text is string
+          && request.resource.data.text.size() > 0
+          && request.resource.data.text.size() <= 1000;
+        allow update, delete: if false;
+      }
+    }
+
+    match /groups/{groupId}/events/{eventId} {
+      allow read: if inGroup(groupId);
+      allow create: if inGroup(groupId)
+        && request.resource.data.createdBy == request.auth.uid
+        && request.resource.data.title is string
+        && request.resource.data.title.size() > 0
+        && request.resource.data.title.size() <= 70
+        && request.resource.data.date is string;
+      allow update, delete: if inGroup(groupId)
+        && resource.data.createdBy == request.auth.uid;
+
+      match /responses/{userId} {
+        allow read: if inGroup(groupId);
+        allow create, update: if inGroup(groupId)
+          && request.auth.uid == userId
+          && request.resource.data.uid == request.auth.uid
+          && request.resource.data.status in ["present", "absent", "ask"]
+          && request.resource.data.name is string;
+        allow delete: if inGroup(groupId) && request.auth.uid == userId;
+      }
+
+      match /photos/{photoId} {
+        allow read: if inGroup(groupId);
+        allow create: if inGroup(groupId)
+          && request.resource.data.uploadedBy == request.auth.uid
+          && request.resource.data.dataUrl is string
+          && request.resource.data.dataUrl.size() <= 900000;
+        allow update, delete: if inGroup(groupId)
+          && resource.data.uploadedBy == request.auth.uid;
+      }
+    }
+  }
+}
