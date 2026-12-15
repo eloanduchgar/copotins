@@ -294,3 +294,13 @@ body.username-required #usernameSetup.username-gate *{
 .global-album-panel h3{margin:0 0 4px}
 .global-album-panel .photo-gallery{margin-top:12px}
 @media(max-width:600px){.event-heading-actions{width:100%;justify-content:stretch}.event-heading-actions .button{flex:1}.global-album-panel{padding:12px}}
+
+
+/* V23 — page Album général et outils d'administration */
+.main-tabs{grid-template-columns:repeat(5,minmax(0,1fr))}
+.global-album-page{min-height:320px}
+.global-album-page .section-heading{align-items:flex-start;gap:14px;flex-wrap:wrap}
+.global-photo-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:14px}
+.admin-note{margin-top:18px;padding:10px 13px;border-radius:12px;background:#eef5ff;color:#254c86;font-size:12px;font-weight:700}
+.photo-action.danger{border:1px solid #f1c7ce;background:#fff2f3;color:#a52d3a}
+@media(max-width:520px){.main-tabs{grid-template-columns:repeat(5,minmax(0,1fr));gap:2px}.main-tab{font-size:10px;padding:9px 1px}.global-photo-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}

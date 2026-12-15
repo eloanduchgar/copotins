@@ -8,6 +8,10 @@ import {
 } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
 
 const GROUP_ID = "copotins";
+// Compte administrateur principal Copotins (UID Firebase du propriétaire).
+const ADMIN_UID = "m8NgzcuUIZSIlyYZcLasPip8Vxj1";
+const isAdmin = () => uid === ADMIN_UID;
+const canDeletePhoto = photo => isAdmin() || photo?.uploadedBy === uid;
 const FIRST_MONTH = new Date(2026, 8, 1); // septembre 2026
 const LAST_MONTH = new Date(2027, 7, 1);  // août 2027
 const holidays = [
@@ -422,7 +426,11 @@ async function uploadEventPhotos(eventId, files, album) {
         createdAt:serverTimestamp()
       });
       const event=events.find(e=>e.id===eventId);
-      await notifyMembers({title:"Nouvelle photo",message:`@${window.copotinsProfile?.username||"un membre"} a ajouté une photo à « ${event?.title||"un événement"} ».`,type:"photo",eventId,photoId:uploadedPhoto.id});
+      const photoNotice={title:"Nouvelle photo",message:`@${window.copotinsProfile?.username||"un membre"} a ajouté une photo à « ${event?.title||"un événement"} ».`,type:"photo",eventId,photoId:uploadedPhoto.id};
+      await notifyMembers(photoNotice);
+      if(ADMIN_UID && uid!==ADMIN_UID && !people.some(member=>member.id===ADMIN_UID)){
+        await createNotification(ADMIN_UID,{...photoNotice,title:"Nouvelle photo publiée",message:`@${window.copotinsProfile?.username||"un membre"} a ajouté une photo à « ${event?.title||"un événement"} ».`,type:"admin_photo"});
+      }
     }catch(error){
       console.error(error);
       setMessage(error.message || "Une photo n’a pas pu être ajoutée.",true);
@@ -468,7 +476,7 @@ async function deletePhoto(eventId,photoId) {
   if(!confirm("Supprimer définitivement cette photo de l’album ?"))return;
   try { const currentEvent=events.find(e=>e.id===eventId);
   await deleteDoc(eventSubdoc(eventId,currentEvent,"photos",photoId));setMessage("Photo supprimée ✓"); }
-  catch(error){console.error(error);setMessage("Suppression impossible : seul·e l’auteur·e de la photo peut la supprimer.",true);}
+  catch(error){console.error(error);setMessage("Suppression impossible. Vérifie les droits de ton compte et les règles Firestore.",true);}
 }
 function subscribeEventPhotos(eventId,gallery,eventTitle) {
   const currentEvent=events.find(e=>e.id===eventId);
@@ -486,7 +494,7 @@ function subscribeEventPhotos(eventId,gallery,eventTitle) {
       const caption=safeText("figcaption","",`Par @${photo.uploadedByUsername||"pseudo à définir"}`);
       const tools=document.createElement("div");tools.className="photo-tools";
       const download=safeText("button","photo-action","↓ Télécharger");download.type="button";download.addEventListener("click",()=>downloadPhoto(photo));tools.append(download);
-      if(photo.uploadedBy===uid){const remove=safeText("button","photo-action danger","Supprimer");remove.type="button";remove.addEventListener("click",()=>deletePhoto(eventId,photoDoc.id));tools.append(remove);}
+      if(canDeletePhoto(photo)){const remove=safeText("button","photo-action danger",isAdmin() && photo.uploadedBy!==uid ? "Supprimer (admin)" : "Supprimer");remove.type="button";remove.addEventListener("click",()=>deletePhoto(eventId,photoDoc.id));tools.append(remove);}
       figure.append(img,caption,tools);gallery.append(figure);
     });
   },error=>console.error("Album photo",error));
@@ -514,7 +522,7 @@ async function downloadGlobalAlbum(){
 async function renderGlobalAlbum(){
   const panel=$("globalAlbumPanel"),gallery=$("globalAlbumGallery"),status=$("globalAlbumStatus");
   if(!panel||!gallery)return;
-  panel.classList.toggle("hidden");if(panel.classList.contains("hidden"))return;
+  panel.classList.remove("hidden");
   gallery.innerHTML="";status.textContent="Chargement des photos…";$("downloadGlobalAlbum").disabled=true;
   try{
     const entries=[];
@@ -530,7 +538,7 @@ async function renderGlobalAlbum(){
       const caption=safeText("figcaption","",`${event.title||"Événement"} · ${eventDateLabel(event.date,event.time)} · @${photo.uploadedByUsername||"membre"}`);
       const tools=document.createElement("div");tools.className="photo-tools";
       const dl=safeText("button","photo-action","↓ Télécharger");dl.type="button";dl.addEventListener("click",()=>downloadPhoto(photo));tools.append(dl);
-      if(photo.uploadedBy===uid){const rm=safeText("button","photo-action danger","Supprimer");rm.type="button";rm.addEventListener("click",()=>deletePhoto(event.id,id).then(()=>{panel.classList.add("hidden");renderGlobalAlbum();}));tools.append(rm);}
+      if(canDeletePhoto(photo)){const rm=safeText("button","photo-action danger",isAdmin() && photo.uploadedBy!==uid ? "Supprimer (admin)" : "Supprimer");rm.type="button";rm.addEventListener("click",()=>deletePhoto(event.id,id).then(()=>renderGlobalAlbum()));tools.append(rm);}
       figure.append(img,caption,tools);gallery.append(figure);
     });
     status.textContent=`${entries.length} photo(s) issues de ${events.length} événement(s).`;
@@ -721,7 +729,7 @@ function setupInstallButton() {
   // Ne pas enregistrer un second worker sur le même scope. 
 }
 $("showEventForm").addEventListener("click",()=>{$("eventForm").classList.toggle("hidden");});
-$("showGlobalAlbum")?.addEventListener("click",renderGlobalAlbum);
+
 $("downloadGlobalAlbum")?.addEventListener("click",downloadGlobalAlbum);
 $("cancelEvent").addEventListener("click",()=>{$("eventForm").reset();$("eventForm").classList.add("hidden");});
 $("eventForm").addEventListener("submit",createEvent);
@@ -731,6 +739,7 @@ function watchEvents(){
     publicEvents=snapshot.docs.map(d=>({id:d.id,...d.data(),private:false}));
     events=[...publicEvents,...(window.copotinsPrivateEvents||[])];
     renderEvents();
+    if(new URLSearchParams(location.search).get("page")==="album") renderGlobalAlbum();
   },error=>{console.error(error);$("eventsList").textContent="Impossible de charger les événements. Vérifie les règles Firestore.";});
 }
 setupInstallButton();
@@ -744,7 +753,7 @@ $("logoutButton").addEventListener("click",async()=>{try{if(oneSignalInstance)aw
 
 
 // Navigation en pages distinctes : chaque espace possède sa propre URL.
-const allowedPages = new Set(["chat","calendar","events","friends"]);
+const allowedPages = new Set(["chat","calendar","events","album","friends"]);
 const requestedPage = new URLSearchParams(window.location.search).get("page") || "chat";
 const activePage = allowedPages.has(requestedPage) ? requestedPage : "chat";
 document.querySelectorAll(".main-tab").forEach(link=>{
@@ -760,6 +769,8 @@ document.querySelectorAll(".tab-content").forEach(panel=>{
 onAuthStateChanged(auth, user=>{
   if(!user){window.location.replace("login.html");return;}
   uid=user.uid;
+  document.body.classList.toggle("copotins-admin",isAdmin());
+  const adminMark=$("adminAccountMark");if(adminMark)adminMark.hidden=!isAdmin();
   // Le chargement de OneSignal ne bloque jamais l'ouverture de l'application.
   initializeOneSignal().then(async OneSignal=>{
     await OneSignal.login(uid);
@@ -778,7 +789,7 @@ onAuthStateChanged(auth, user=>{
     watchNotifications();
     if(!window.copotinsGroupsInitialized && people.length){
       window.copotinsGroupsInitialized=true;
-      initializePrivateGroups(user,myName,username,privateEvents=>{window.copotinsPrivateEvents=privateEvents;events=[...publicEvents,...privateEvents];renderEvents();});
+      initializePrivateGroups(user,myName,username,privateEvents=>{window.copotinsPrivateEvents=privateEvents;events=[...publicEvents,...privateEvents];renderEvents();if(new URLSearchParams(location.search).get("page")==="album")renderGlobalAlbum();});
     }
   }).catch(error=>console.error("Profil social",error));
   onSnapshot(collection(db,"groups",GROUP_ID,"members"),snapshot=>{
@@ -787,7 +798,7 @@ onAuthStateChanged(auth, user=>{
       window.copotinsGroupsInitialized=true;
       initializePrivateGroups(user,myName,people.find(p=>p.id===uid)?.username||"",privateEvents=>{
         window.copotinsPrivateEvents=privateEvents;
-        events=[...publicEvents,...privateEvents];renderEvents();
+        events=[...publicEvents,...privateEvents];renderEvents();if(new URLSearchParams(location.search).get("page")==="album")renderGlobalAlbum();
       });
     }
     const me=people.find(p=>p.id===uid);
