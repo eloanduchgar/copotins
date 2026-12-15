@@ -4,7 +4,7 @@ import { initializePrivateGroups, getPrivateEventCollection, getSelectedAudience
 import { onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
 import {
   doc, setDoc, onSnapshot, collection, serverTimestamp, addDoc,
-  query, orderBy, where, deleteDoc, updateDoc, getDocs
+  query, orderBy, where, deleteDoc, updateDoc, deleteField, getDocs
 } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
 
 const GROUP_ID = "copotins";
@@ -65,13 +65,16 @@ async function setAvailability(key, status) {
   renderCalendar();
   setMessage("Enregistrement…");
 
-  // Les écritures sont sérialisées. On écrit l'état le plus récent au moment
-  // où chaque opération passe dans la file, et non une ancienne copie capturée.
-  const write = availabilityWriteQueue.then(() => setDoc(memberRef(uid), {
-    name: myName,
-    availability: {...myAvailability},
+  // Met à jour uniquement la date concernée. Avec setDoc(..., {merge:true}),
+  // retirer une clé d'un objet availability côté JavaScript ne supprimait pas
+  // le champ déjà enregistré dans Firestore : l'ancienne disponibilité revenait
+  // au prochain snapshot. deleteField() supprime réellement ce champ.
+  const availabilityField = `availability.${key}`;
+  const change = status === "available" ? "available" : deleteField();
+  const write = availabilityWriteQueue.then(() => updateDoc(memberRef(uid), {
+    [availabilityField]: change,
     updatedAt: serverTimestamp()
-  }, {merge: true}));
+  }));
   availabilityWriteQueue = write.catch(() => {});
 
   try {
