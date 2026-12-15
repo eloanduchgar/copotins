@@ -150,3 +150,21 @@ VERSION 14 - PSEUDOS ET CALENDRIER
 
 CORRECTIF V15 — PSEUDOS AVEC ESPACES ET ACCENTS
 La réservation des pseudos utilise une clé Firestore encodée. Les règles Firestore comparent désormais usernameKey au chemin du document, et non le pseudo visible. Après publication des fichiers, republier également firestore.rules dans Firebase Console (Firestore Database > Règles).
+
+
+VERSION V27 — NOTIFICATIONS ET DATES COMMUNES
+
+Nouveautés :
+- Notification interne et push lors d'une demande d'ami et de son acceptation.
+- Notification administrateur lors de la création du profil Copotins d'un nouveau compte.
+- Notification lors d'un nouveau message privé ou de groupe.
+- Notification lorsqu'une date atteint pour la première fois le seuil de deux membres disponibles.
+- Une date commune est désormais affichée dès que deux membres minimum sont disponibles.
+
+INSTALLATION V27 :
+1. Remplacer les fichiers du site GitHub Pages par ceux de cette archive.
+2. Publier le fichier firestore.rules dans Firebase Console > Firestore Database > Règles.
+3. Déployer aussi cloudflare-worker/worker.js sur le Worker Cloudflare existant (garder le secret ONESIGNAL_REST_API_KEY configuré).
+4. Vérifier que les utilisateurs ont autorisé les notifications push dans Copotins et dans leur navigateur/appareil.
+
+Les notifications internes dans la cloche sont indépendantes de l'autorisation push. Les notifications push nécessitent le Worker Cloudflare à jour et un abonnement OneSignal actif sur l'appareil destinataire.

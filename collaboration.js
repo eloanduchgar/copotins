@@ -103,7 +103,14 @@ async function sendMessage(e){
  const input=$("privateChatInput"),text=input.value.trim();if(!text)return;
  try{
   const path=selectedChatType==="direct"?c("directChats",selectedChatId,"messages"):c("privateGroups",selectedChatId,"messages");
-  await addDoc(path,{senderUid:me,senderUsername:myUsername,text,createdAt:serverTimestamp()});
+  const messageRef=await addDoc(path,{senderUid:me,senderUsername:myUsername,text,createdAt:serverTimestamp()});
+  if(selectedChatType==="direct"){
+   const recipientId=selectedChatId.split("_").find(id=>id!==me);
+   await window.copotinsCreateNotification?.(recipientId,{title:"Nouveau message",message:`@${myUsername||"Un membre"} t'a envoyé un message.`,type:"message",chatId:selectedChatId,messageId:messageRef.id,chatType:"direct"});
+  }else{
+   const group=groups.find(g=>g.id===selectedGroup);
+   await Promise.all((group?.memberIds||[]).filter(id=>id!==me).map(id=>window.copotinsCreateNotification?.(id,{title:"Nouveau message de groupe",message:`@${myUsername||"Un membre"} a écrit dans « ${group?.name||"un groupe"} ».`,type:"group_message",chatId:selectedChatId,messageId:messageRef.id,chatType:"group"}).catch(console.error)));
+  }
   input.value="";status("privateChatStatus","");
  }catch(e){console.error(e);status("privateChatStatus","Envoi impossible. Vérifie les règles Firestore.");}
 }

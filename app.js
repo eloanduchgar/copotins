@@ -4,7 +4,7 @@ import { initializePrivateGroups, getPrivateEventCollection, getSelectedAudience
 import { onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
 import {
   doc, setDoc, onSnapshot, collection, serverTimestamp, addDoc,
-  query, orderBy, where, deleteDoc, updateDoc, deleteField, getDocs, writeBatch
+  query, orderBy, where, deleteDoc, updateDoc, deleteField, getDocs, getDoc, runTransaction, writeBatch
 } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
 
 const GROUP_ID = "copotins";
@@ -83,6 +83,10 @@ async function setAvailability(key, status) {
 
   try {
     await write;
+    if(status === "available" && !hadPrevious){
+      const availableOthers=people.filter(person=>person.id!==uid && person.availability?.[key]==="available").length;
+      if(availableOthers>=1) await notifyNewCommonDate(key);
+    }
     if (availabilityVersions.get(key) === version) {
       setMessage("Disponibilités enregistrées ✓");
     }
@@ -162,24 +166,22 @@ function renderGroup() {
   const count=people.length;
   $("memberCount").textContent=count;
   const common=[];
-  if(count>0){
-    const keys=new Set();
-    people.forEach(p=>Object.entries(p.availability||{}).forEach(([k,v])=>{if(v==="available")keys.add(k);}));
-    [...keys].sort().forEach(k=>{
-      if(people.every(p=>p.availability?.[k]==="available")) common.push(k);
-    });
-  }
+  const availabilityCounts=new Map();
+  people.forEach(person=>Object.entries(person.availability||{}).forEach(([key,value])=>{
+    if(value==="available") availabilityCounts.set(key,(availabilityCounts.get(key)||0)+1);
+  }));
+  [...availabilityCounts.entries()].filter(([,n])=>n>=2).sort(([a],[b])=>a.localeCompare(b)).forEach(([key,n])=>common.push({key,count:n}));
   $("commonCount").textContent=common.length;
   const commonRoot=$("commonDates"); commonRoot.innerHTML="";
   if(!common.length){
     const p=document.createElement("p");p.className="empty";
-    p.textContent=count?"Pas encore de date où tout le monde est disponible.":"Inscrivez-vous pour faire apparaître les dates communes.";
+    p.textContent=count?"Pas encore de date avec au moins deux personnes disponibles.":"Inscrivez-vous pour faire apparaître les dates communes.";
     commonRoot.append(p);
   } else {
-    common.forEach(k=>{
+    common.forEach(({key,count})=>{
       const item=document.createElement("div");item.className="common-date";
-      const strong=document.createElement("strong");strong.textContent=dateFmt.format(parseKey(k));
-      const span=document.createElement("span");span.textContent="TOUS DISPONIBLES";
+      const strong=document.createElement("strong");strong.textContent=dateFmt.format(parseKey(key));
+      const span=document.createElement("span");span.textContent=`${count} PERSONNES DISPONIBLES`;
       item.append(strong,span);commonRoot.append(item);
     });
   }
@@ -534,6 +536,21 @@ function subscribeEventPhotos(eventId,gallery,eventTitle) {
 
 // Notifications Firestore (centre interne) + push OneSignal.
 const notificationsCollection=()=>collection(db,"groups",GROUP_ID,"notifications");
+async function notifyNewCommonDate(key){
+  const alertRef=doc(db,"groups",GROUP_ID,"commonDateAlerts",key);
+  try{
+    const created=await runTransaction(db,async tx=>{
+      const existing=await tx.get(alertRef);
+      if(existing.exists()) return false;
+      tx.set(alertRef,{date:key,createdBy:uid,createdAt:serverTimestamp()});
+      return true;
+    });
+    if(created){
+      const label=dateFmt.format(parseKey(key));
+      await notifyMembers({title:"Nouvelle date commune",message:`Au moins deux personnes sont disponibles le ${label}.`,type:"common_date",commonDate:key});
+    }
+  }catch(error){console.warn("Notification date commune",error);}
+}
 
 function initializeOneSignal() {
   if (oneSignalReady) return oneSignalReady;
@@ -573,7 +590,14 @@ async function sendPushToMember(recipientId, payload) {
       recipientId,
       type: payload.type,
       eventId: payload.eventId || "",
-      photoId: payload.photoId || ""
+      photoId: payload.photoId || "",
+      requestId: payload.requestId || "",
+      chatId: payload.chatId || "",
+      messageId: payload.messageId || "",
+      chatType: payload.chatType || "",
+      commonDate: payload.commonDate || "",
+      title: payload.title || "Copotins",
+      message: payload.message || "Une nouveauté dans Copotins."
     })
   });
   const result = await response.json().catch(() => ({}));
@@ -592,6 +616,8 @@ async function notifyMembers(payload) {
   const targets=people.filter(p=>p.id!==uid);
   await Promise.all(targets.map(p=>createNotification(p.id,payload).catch(e=>console.warn("Notification non envoyée",e))));
 }
+window.copotinsCreateNotification=createNotification;
+window.copotinsNotifyMembers=notifyMembers;
 function renderNotifications() {
   const list=$("notificationList"),badge=$("notificationBadge");
   if(!list||!badge)return;
@@ -750,7 +776,7 @@ document.querySelectorAll(".tab-content").forEach(panel=>{
   panel.classList.toggle("active", panel.dataset.tab === activePage);
 });
 
-onAuthStateChanged(auth, user=>{
+onAuthStateChanged(auth, async user=>{
   if(!user){window.location.replace("login.html");return;}
   uid=user.uid;
   document.body.classList.toggle("copotins-admin",isAdmin());
@@ -764,8 +790,14 @@ onAuthStateChanged(auth, user=>{
   });
   // Le nom interne reste privé ; l’interface affiche uniquement le pseudo.
   myName=(user.displayName || user.email?.split("@")[0] || "Membre").trim().slice(0,24);
-  initializeSocial(user, myName).then(()=>{
+  let isFirstCopotinsProfile=false;
+  try{const before=await getDoc(memberRef(uid));isFirstCopotinsProfile=!before.exists();}
+  catch(error){console.error("Vérification du nouveau compte",error);}
+  initializeSocial(user, myName).then(async()=>{
     const username=window.copotinsProfile?.username||"";
+    if(isFirstCopotinsProfile && uid!==ADMIN_UID){
+      await createNotification(ADMIN_UID,{title:"Nouveau compte Copotins",message:`@${username||myName} vient de rejoindre Copotins.`,type:"new_account"}).catch(console.error);
+    }
     $("currentUserName").textContent=username?`@${username}`:"";
     setMessage(username?`Connecté en tant que @${username}.`:"Connecté.");
     watchEvents();

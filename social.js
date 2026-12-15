@@ -109,6 +109,7 @@ async function sendFriendRequestTo(target,button){
       createdAt:serverTimestamp(),updatedAt:serverTimestamp()
     });
     pendingOutgoing.add(target.uid);button.textContent="Demande envoyée";
+    await window.copotinsCreateNotification?.(target.uid,{title:"Nouvelle demande d'ami",message:`@${currentUsername||"Un membre"} souhaite t'ajouter en ami.`,type:"friend_request",requestId});
   }catch(e){
     console.error("Erreur envoi demande d'ami:",e);
     button.disabled=false;button.textContent="Ajouter";
@@ -139,6 +140,7 @@ async function acceptRequest(requestId,data){
       createdAt:serverTimestamp()
     });
   });
+  await window.copotinsCreateNotification?.(data.senderUid,{title:"Demande d'ami acceptée",message:`@${currentUsername||"Un membre"} a accepté ta demande d'ami.`,type:"friend_accepted",requestId});
 }
 
 async function searchAndSend(){
@@ -170,6 +172,7 @@ async function searchAndSend(){
       createdAt:serverTimestamp(),updatedAt:serverTimestamp()
     });
     status.textContent=`Demande envoyée à @${target.username||username} ✓`;
+    await window.copotinsCreateNotification?.(targetUid,{title:"Nouvelle demande d'ami",message:`@${currentUsername||"Un membre"} souhaite t'ajouter en ami.`,type:"friend_request",requestId});
     input.value="";
   }catch(e){console.error(e);status.textContent=e.message||"Impossible d'envoyer la demande.";}
 }
