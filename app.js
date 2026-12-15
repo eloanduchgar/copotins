@@ -43,37 +43,51 @@ function setMessage(message, error=false) {
 function memberRef(id) { return doc(db,"groups",GROUP_ID,"members",id); }
 
 async function setAvailability(key, status) {
-  if (!uid || !myName) { setMessage("Ton compte ne contient pas de nom de profil. Déconnecte-toi puis reconnecte-toi.",true); return; }
-  const previous = {...myAvailability};
+  if (!uid || !myName) {
+    setMessage("Ton compte n'est pas encore prêt. Réessaie dans un instant.", true);
+    return;
+  }
+
+  // On ne mémorise que l'état précédent de cette date : un échec ne doit
+  // jamais annuler les changements faits entre-temps sur les autres dates.
+  const hadPrevious = myAvailability[key] === "available";
   const version = (availabilityVersions.get(key) || 0) + 1;
   availabilityVersions.set(key, version);
-  const nextAvailability = {...myAvailability};
-  if (status === "available") nextAvailability[key] = "available";
-  else delete nextAvailability[key];
-  myAvailability = nextAvailability;
+
+  if (status === "available") myAvailability = {...myAvailability, [key]: "available"};
+  else {
+    myAvailability = {...myAvailability};
+    delete myAvailability[key];
+  }
+
   availabilityWritesPending++;
   saving = true;
   renderCalendar();
   setMessage("Enregistrement…");
 
-  // Chaque clic enregistre son propre état immuable, dans l'ordre des clics.
+  // Les écritures sont sérialisées. On écrit l'état le plus récent au moment
+  // où chaque opération passe dans la file, et non une ancienne copie capturée.
   const write = availabilityWriteQueue.then(() => setDoc(memberRef(uid), {
-    name:myName,
-    availability:nextAvailability,
-    updatedAt:serverTimestamp()
-  }, {merge:true}));
-  availabilityWriteQueue = write.catch(()=>{});
+    name: myName,
+    availability: {...myAvailability},
+    updatedAt: serverTimestamp()
+  }, {merge: true}));
+  availabilityWriteQueue = write.catch(() => {});
+
   try {
     await write;
-    if (availabilityVersions.get(key) === version) setMessage("Disponibilités enregistrées ✓");
-  } catch(e) {
-    // Une ancienne erreur ne doit jamais annuler un clic plus récent sur la même date.
     if (availabilityVersions.get(key) === version) {
-      myAvailability = previous;
-      renderCalendar();
-      setMessage("Erreur d'enregistrement. Vérifie les règles Firestore.",true);
+      setMessage("Disponibilités enregistrées ✓");
     }
-    console.error(e);
+  } catch (error) {
+    if (availabilityVersions.get(key) === version) {
+      myAvailability = {...myAvailability};
+      if (hadPrevious) myAvailability[key] = "available";
+      else delete myAvailability[key];
+      renderCalendar();
+      setMessage("La disponibilité n'a pas été enregistrée. Vérifie ta connexion et les règles Firestore.", true);
+    }
+    console.error("Enregistrement disponibilité", error);
   } finally {
     availabilityWritesPending = Math.max(0, availabilityWritesPending - 1);
     saving = availabilityWritesPending > 0;
@@ -90,10 +104,10 @@ function renderCalendar() {
   const today=new Date();
   for(let n=1;n<=days;n++){
     const d=new Date(year,month,n), key=dateKey(d), holiday=isHoliday(key);
-    const status=myAvailability[key]==="available"?"available":"";
+    const status=myAvailability[key] === "available" ? "available" : "";
     const button=document.createElement("button");
     button.type="button"; button.className="day";
-    if(status) button.classList.add(status);
+    button.classList.add(status || "unavailable");
     if(holiday) button.classList.add("holiday");
     if(sameDay(d,today)) button.classList.add("today");
     const number=document.createElement("span");number.className="num";number.textContent=n;

@@ -38,7 +38,7 @@ input:focus{border-color:var(--blue);box-shadow:0 0 0 3px #3157d51a}
 .day:hover{border-color:#9cafea}.day .num{font-size:12px;font-weight:700}.day .status{font-size:8px;font-weight:700;white-space:nowrap}
 .day.empty{visibility:hidden;pointer-events:none}.day.available{background:var(--green-soft);border-color:#c7ead8}.day.available .status{color:var(--green)}
 .day.unavailable{background:var(--red-soft);border-color:#f5d6d8}.day.unavailable .status{color:var(--red)}
-.day.holiday:not(.available):not(.unavailable){background:var(--holiday);border-color:#f6e4b7}
+.day.holiday:not(.available){background:var(--holiday);border-color:#f6e4b7}
 .day.holiday:after{content:"";position:absolute;top:5px;right:6px;width:5px;height:5px;background:#e6b94f;border-radius:50%}
 .day.today{outline:2px solid var(--blue);outline-offset:1px}
 .day:disabled{cursor:default;opacity:.5}
@@ -106,6 +106,9 @@ footer{text-align:center;color:#9aa2b4;font-size:10px;line-height:1.8;padding:12
 
 /* Disponibilités binaires, albums et notifications */
 .day.unavailable{background:#fff;border-color:#edf0f5}
+.day.available{background:var(--green-soft);border-color:#c7ead8}
+.day.available .status{color:var(--green)}
+.day.unavailable .status{color:var(--muted)}
 .album-tools{grid-column:1/-1;display:flex;justify-content:flex-end;margin-bottom:4px}
 .zip-button{min-height:32px;font-size:10px}
 .photo-tools{display:flex;gap:5px;flex-wrap:wrap;margin-top:6px}
