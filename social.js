@@ -109,7 +109,14 @@ async function sendFriendRequestTo(target,button){
       createdAt:serverTimestamp(),updatedAt:serverTimestamp()
     });
     pendingOutgoing.add(target.uid);button.textContent="Demande envoyée";
-  }catch(e){button.disabled=false;button.textContent="Ajouter";alert(e.message||"Impossible d'envoyer la demande.");}
+  }catch(e){
+    console.error("Erreur envoi demande d'ami:",e);
+    button.disabled=false;button.textContent="Ajouter";
+    const detail=e?.code==="permission-denied"
+      ? "Firebase refuse l'accès. Vérifie que les nouvelles règles Firestore de la V26 sont bien publiées."
+      : (e.message||"Impossible d'envoyer la demande.");
+    alert(detail);
+  }
 }
 function renderFriends(docs){
   const el=$("friendsList"); if(!el)return;el.innerHTML="";
